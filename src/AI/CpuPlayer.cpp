@@ -1,0 +1,337 @@
+//-------------------------------------------------------------
+//! @file    CpuPlayer.cpp
+//! @brief   CPU の思考の実装
+//-------------------------------------------------------------
+#include "AI/CpuPlayer.hpp"
+
+#include "Mahjong/Shanten.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace Mahjong::AI {
+    std::vector<CpuProfile> DefaultProfiles() {
+        return {
+            CpuProfile{"ミナト", 0.8f, 0.6f, 0.95f},    // 攻め寄り
+            CpuProfile{"シオン", 0.3f, 0.3f, 0.85f},    // 守り寄り
+            CpuProfile{"ハル", 0.5f, 0.8f, 0.8f},       // 鳴き寄り
+            CpuProfile{"ツムギ", 0.55f, 0.45f, 0.9f},   // 釣り合い型（観戦で席0 に座る）
+        };
+    }
+
+    namespace {
+        const Action* Find(const std::vector<Action>& legal, ActionType type) {
+            auto it = std::find_if(legal.begin(), legal.end(), [type](const Action& a) { return a.type == type; });
+            return it == legal.end() ? nullptr : &*it;
+        }
+
+        bool IsYakuhaiFor(const Round& round, int seat, TileType t) {
+            return IsDragon(t) || t == WindType(round.SeatWind(seat)) || t == WindType(round.Setup().roundWind);
+        }
+
+        //! 脅威（リーチ者、または3副露以上）の席
+        std::vector<int> Threats(const Round& round, int seat) {
+            std::vector<int> threats;
+            for(int other = 0; other < round.PlayerCount(); ++other) {
+                if(other == seat) {
+                    continue;
+                }
+                const PlayerState& p = round.Player(other);
+                if(p.riichi || p.hand.MeldCount() >= 3) {
+                    threats.push_back(other);
+                }
+            }
+            return threats;
+        }
+
+        //! 牌の価値（手に残したい度合い）。有効牌の枚数が同じときの決め手
+        int TileValue(const Round& round, int seat, const Tile& tile, const TileCounts& counts) {
+            const TileType t     = tile.type;
+            int            value = 0;
+            if(IsHonor(t)) {
+                value = IsYakuhaiFor(round, seat, t) ? (counts[t] >= 2 ? 30 : 8) : (counts[t] >= 2 ? 12 : 0);
+            } else if(IsTerminal(t)) {
+                value = 5;
+            } else if(NumberOf(t) == 2 || NumberOf(t) == 8) {
+                value = 8;
+            } else {
+                value = 10;
+            }
+            for(const Tile& indicator : round.GetWall().DoraIndicators()) {
+                if(DoraFromIndicator(indicator.type, round.PlayerCount()) == t) {
+                    value += 25;
+                }
+            }
+            if(tile.red) {
+                value += 25;
+            }
+            return value;
+        }
+
+        //! counts から1枚切ったときの最小の向聴数（forbidden の種類は切らない）
+        int BestShantenAfterDiscard(const TileCounts& counts, int meldCount, TileType forbidden) {
+            int        best = 99;
+            TileCounts c    = counts;
+            for(int i = 0; i < kTileTypeCount; ++i) {
+                if(c[i] == 0 || i == forbidden) {
+                    continue;
+                }
+                --c[i];
+                best = std::min(best, Shanten(c, meldCount));
+                ++c[i];
+            }
+            return best;
+        }
+    }    // namespace
+
+    int DangerOf(const Round& round, int seat, TileType type) {
+        int              danger  = 0;
+        const TileCounts visible = round.VisibleCounts(seat);
+        for(int other : Threats(round, seat)) {
+            const TileCounts& river = round.Player(other).discardedTypes;
+            int               d     = 0;
+            if(river[type] > 0) {
+                d = 0;    // 現物
+            } else if(IsHonor(type)) {
+                d = visible[type] >= 3 ? 1 : visible[type] == 2 ? 2 : 4;
+                d += IsYakuhaiFor(round, other, type) ? 1 : 0;
+            } else {
+                const int  n     = NumberOf(type);
+                const bool low   = n - 3 >= 1 && river[type - 3] > 0;
+                const bool high  = n + 3 <= 9 && river[type + 3] > 0;
+                const bool fullSuji = (n <= 3) ? high : (n >= 7) ? low : (low && high);
+                const bool halfSuji = low || high;
+                if(IsTerminal(type)) {
+                    d = fullSuji ? 2 : 5;
+                } else if(n == 2 || n == 8) {
+                    d = fullSuji ? 3 : 7;
+                } else {
+                    d = fullSuji ? 4 : halfSuji ? 6 : 9;
+                }
+            }
+            danger = std::max(danger, d);
+        }
+        return danger;
+    }
+
+    CpuPlayer::CpuPlayer(CpuProfile profile, std::uint64_t seed)
+        : m_profile(std::move(profile))
+        , m_random(seed) {}
+
+    Action CpuPlayer::Decide(const Round& round, int seat, const std::vector<Action>& legal) {
+        if(const Action* win = Find(legal, ActionType::Tsumo)) {
+            return *win;
+        }
+        if(const Action* win = Find(legal, ActionType::Ron)) {
+            return *win;
+        }
+        const bool selfTurn = std::any_of(legal.begin(), legal.end(), [](const Action& a) { return a.type == ActionType::Discard; });
+        return selfTurn ? DecideSelfTurn(round, seat, legal) : DecideResponse(round, seat, legal);
+    }
+
+    bool CpuPlayer::ShouldFold(const Round& round, int seat, int shanten) const {
+        if(round.Player(seat).riichi || Threats(round, seat).empty()) {
+            return false;
+        }
+        if(shanten <= 0) {
+            return m_profile.aggression < 0.15f;
+        }
+        if(shanten == 1) {
+            return m_profile.aggression < 0.6f;
+        }
+        return m_profile.aggression < 0.95f;
+    }
+
+    Action CpuPlayer::DecideSelfTurn(const Round& round, int seat, const std::vector<Action>& legal) {
+        const PlayerState& player    = round.Player(seat);
+        const TileCounts   counts    = player.hand.ConcealedCounts();
+        const int          meldCount = player.hand.MeldCount();
+
+        // 九種九牌: 国士が遠ければ流す
+        if(const Action* kyuushu = Find(legal, ActionType::KyuushuKyuuhai)) {
+            if(KokushiShanten(counts, 0) > 3) {
+                return *kyuushu;
+            }
+        }
+
+        // 打牌候補ごとに向聴数を出し、最小のものだけ有効牌を数える
+        struct Candidate {
+            const Action* action = nullptr;
+            int           shanten = 99;
+            int           ukeire  = 0;
+            int           value   = 0;
+            int           danger  = 0;
+        };
+        std::vector<Candidate> candidates;
+        int                    bestShanten = 99;
+        for(const Action& a : legal) {
+            if(a.type != ActionType::Discard) {
+                continue;
+            }
+            TileCounts c = counts;
+            --c[a.tile.type];
+            Candidate cand;
+            cand.action  = &a;
+            cand.shanten = Shanten(c, meldCount);
+            cand.value   = TileValue(round, seat, a.tile, counts);
+            cand.danger  = DangerOf(round, seat, a.tile.type);
+            bestShanten  = std::min(bestShanten, cand.shanten);
+            candidates.push_back(cand);
+        }
+        const TileCounts visible = round.VisibleCounts(seat);
+        for(Candidate& cand : candidates) {
+            if(cand.shanten == bestShanten) {
+                TileCounts c = counts;
+                --c[cand.action->tile.type];
+                cand.ukeire = CalcUkeire(c, meldCount, visible).count;
+            }
+        }
+
+        // 暗槓・加槓（降りていないとき）
+        const bool fold = ShouldFold(round, seat, bestShanten);
+        if(!fold) {
+            if(const Action* ankan = Find(legal, ActionType::Ankan)) {
+                TileCounts after = counts;
+                after[ankan->tile.type] = 0;
+                if(Shanten(after, meldCount + 1) <= bestShanten) {
+                    return *ankan;
+                }
+            }
+            if(const Action* kakan = Find(legal, ActionType::Kakan); kakan && Threats(round, seat).empty() && m_random.NextFloat() < 0.7f) {
+                return *kakan;
+            }
+        }
+
+        const Candidate* chosen = nullptr;
+        if(fold) {
+            // 一番安全な牌。同じなら手を崩さない方
+            for(const Candidate& cand : candidates) {
+                if(chosen == nullptr || cand.danger < chosen->danger ||
+                   (cand.danger == chosen->danger && (cand.shanten < chosen->shanten || (cand.shanten == chosen->shanten && cand.value < chosen->value)))) {
+                    chosen = &cand;
+                }
+            }
+        } else {
+            auto score = [&](const Candidate& c) {
+                // 押すときも、同じ程度の手なら危ない牌は避ける
+                const int dangerPenalty = Threats(round, seat).empty() ? 0 : c.danger * 3;
+                return -c.shanten * 100000 + c.ukeire * 100 - c.value - dangerPenalty;
+            };
+            for(const Candidate& cand : candidates) {
+                if(chosen == nullptr || score(cand) > score(*chosen)) {
+                    chosen = &cand;
+                }
+            }
+        }
+        if(chosen == nullptr) {
+            return legal.front();
+        }
+
+        // リーチ: 選んだ牌でリーチでき、待ちが残っていれば
+        if(!fold && chosen->shanten == 0 && chosen->ukeire > 0 && m_random.NextFloat() < m_profile.riichiTendency) {
+            for(const Action& a : legal) {
+                if(a.type == ActionType::Riichi && a.tile == chosen->action->tile) {
+                    return a;
+                }
+            }
+        }
+        return *chosen->action;
+    }
+
+    bool CpuPlayer::CallHasYakuPath(const Round& round, int seat, const Action& call) const {
+        const PlayerState& player = round.Player(seat);
+        const RuleConfig&  rules  = round.Rules();
+
+        // 鳴いた後の全ての牌
+        Hand after = player.hand;
+        for(const Tile& t : call.tiles) {
+            after.Remove(t);
+        }
+        std::vector<Tile> meldTiles = call.tiles;
+        meldTiles.push_back(call.tile);
+
+        // 役牌
+        if(call.type != ActionType::Chi && IsYakuhaiFor(round, seat, call.tile.type)) {
+            return true;
+        }
+        for(const Meld& m : player.hand.melds) {
+            if(m.type != MeldType::Chi && IsYakuhaiFor(round, seat, m.BaseType())) {
+                return true;
+            }
+        }
+        const TileCounts concealed = after.ConcealedCounts();
+        for(int i = 0; i < kTileTypeCount; ++i) {
+            if(concealed[i] >= 3 && IsYakuhaiFor(round, seat, static_cast<TileType>(i))) {
+                return true;
+            }
+        }
+
+        std::vector<Tile> all = after.AllTiles();
+        all.insert(all.end(), meldTiles.begin(), meldTiles.end());
+
+        // 断幺九（門前の么九牌は1枚までなら切れる）
+        if(rules.openTanyao) {
+            bool meldsOk = std::none_of(meldTiles.begin(), meldTiles.end(), [](const Tile& t) { return IsYaochu(t.type); });
+            for(const Meld& m : player.hand.melds) {
+                for(const Tile& t : m.tiles) {
+                    meldsOk = meldsOk && !IsYaochu(t.type);
+                }
+            }
+            const int yaochuInHand = static_cast<int>(std::count_if(after.concealed.begin(), after.concealed.end(), [](const Tile& t) { return IsYaochu(t.type); }));
+            if(meldsOk && yaochuInHand <= 1) {
+                return true;
+            }
+        }
+
+        // 染め手（1色＋字牌がほぼ全部）
+        for(int s = 0; s < 3; ++s) {
+            const Suit suit    = static_cast<Suit>(s);
+            const int  matched = static_cast<int>(std::count_if(all.begin(), all.end(), [suit](const Tile& t) { return IsHonor(t.type) || SuitOf(t.type) == suit; }));
+            bool       meldsOk = std::all_of(meldTiles.begin(), meldTiles.end(), [suit](const Tile& t) { return IsHonor(t.type) || SuitOf(t.type) == suit; });
+            for(const Meld& m : player.hand.melds) {
+                meldsOk = meldsOk && (IsHonor(m.BaseType()) || SuitOf(m.BaseType()) == suit);
+            }
+            if(meldsOk && matched >= static_cast<int>(all.size()) - 2) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    Action CpuPlayer::DecideResponse(const Round& round, int seat, const std::vector<Action>& legal) {
+        const Action* pass = Find(legal, ActionType::Pass);
+        const Action  passAction = pass ? *pass : legal.front();
+
+        const PlayerState& player    = round.Player(seat);
+        const TileCounts   counts    = player.hand.ConcealedCounts();
+        const int          meldCount = player.hand.MeldCount();
+        const int          current   = Shanten(counts, meldCount);
+        if(ShouldFold(round, seat, current)) {
+            return passAction;
+        }
+
+        const Action* best      = nullptr;
+        int           bestAfter = current;
+        for(const Action& a : legal) {
+            if(a.type != ActionType::Pon && a.type != ActionType::Chi) {
+                continue;    // 大明槓は手が進まないことが多いのでしない
+            }
+            TileCounts after = counts;
+            for(const Tile& t : a.tiles) {
+                --after[t.type];
+            }
+            const int s = BestShantenAfterDiscard(after, meldCount + 1, a.tile.type);
+            if(s < bestAfter && CallHasYakuPath(round, seat, a)) {
+                best      = &a;
+                bestAfter = s;
+            }
+        }
+        if(best == nullptr) {
+            return passAction;
+        }
+        // 役牌のポンはほぼ鳴く。それ以外は個性で
+        const bool yakuhaiPon = best->type == ActionType::Pon && IsYakuhaiFor(round, seat, best->tile.type);
+        const float chance    = yakuhaiPon ? std::max(0.8f, m_profile.callTendency) : m_profile.callTendency;
+        return m_random.NextFloat() < chance ? *best : passAction;
+    }
+}    // namespace Mahjong::AI

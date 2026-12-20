@@ -1,0 +1,147 @@
+//-------------------------------------------------------------
+//! @file    MatchDriver.cpp
+//! @brief   半荘を演出に合わせて進める実装
+//-------------------------------------------------------------
+#include "Game/MatchDriver.hpp"
+
+#include <algorithm>
+
+namespace Mahjong::Game {
+    namespace {
+        constexpr float kSelfThinkTime     = 0.45f;    // CPU が自分の番で考えているように見せる間
+        constexpr float kResponseThinkTime = 0.15f;
+    }    // namespace
+
+    MatchDriver::MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, IMatchPresenter& presenter)
+        : m_match(rules, seed)
+        , m_humanSeat(humanSeat)
+        , m_presenter(presenter) {
+        std::vector<AI::CpuProfile> profiles = AI::DefaultProfiles();
+        for(int seat = 0; seat < rules.playerCount; ++seat) {
+            // 人の席は使わないが、席番号と添字をそろえるため作っておく
+            const AI::CpuProfile& profile = profiles[(seat + profiles.size() - 1) % profiles.size()];
+            m_cpus.emplace_back(profile, seed * 131 + static_cast<std::uint64_t>(seat));
+            m_names.push_back(seat == humanSeat ? std::string("あなた") : profile.name);
+        }
+    }
+
+    bool MatchDriver::PresentNextEvent() {
+        Round& round = m_match.CurrentRound();
+        if(m_events.empty()) {
+            for(Event& e : round.TakeEvents()) {
+                m_events.push_back(std::move(e));
+            }
+        }
+        if(m_events.empty()) {
+            return false;
+        }
+        const Event e = m_events.front();
+        m_events.pop_front();
+        m_wait = m_presenter.Present(m_match, round, e) / m_speed;
+        return true;
+    }
+
+    bool MatchDriver::IsWaitingForHuman() const {
+        if(m_state != State::Playing || m_humanSeat < 0 || m_wait > 0.0f || !m_events.empty()) {
+            return false;
+        }
+        const Round* round = m_match.CurrentRoundPtr();
+        if(round == nullptr || round->IsFinished()) {
+            return false;
+        }
+        const auto pending = round->PendingSeats();
+        return std::find(pending.begin(), pending.end(), m_humanSeat) != pending.end();
+    }
+
+    std::vector<Action> MatchDriver::HumanLegalActions() const {
+        if(!IsWaitingForHuman()) {
+            return {};
+        }
+        return m_match.CurrentRoundPtr()->LegalActions(m_humanSeat);
+    }
+
+    bool MatchDriver::SubmitHuman(const Action& action) {
+        if(!IsWaitingForHuman() || action.seat != m_humanSeat) {
+            return false;
+        }
+        return m_match.CurrentRound().Submit(action);
+    }
+
+    void MatchDriver::Update(float deltaTime) {
+        if(m_state == State::Finished) {
+            return;
+        }
+        if(m_wait > 0.0f) {
+            m_wait -= deltaTime;
+            if(m_wait > 0.0f) {
+                return;
+            }
+        }
+
+        switch(m_state) {
+            case State::NeedRound:
+                m_match.StartNextRound();
+                m_events.clear();
+                m_presenter.BeginRound(m_match, m_match.CurrentRound());
+                m_state = State::Playing;
+                return;
+
+            case State::Playing: {
+                if(PresentNextEvent()) {
+                    return;
+                }
+                Round& round = m_match.CurrentRound();
+                if(round.IsFinished()) {
+                    m_wait      = m_presenter.PresentRoundEnd(m_match, round) / m_speed;
+                    m_state     = State::RoundEnd;
+                    m_confirmed = false;
+                    return;
+                }
+                // CPU の番。少し間を置いてから選ぶ
+                std::vector<int> cpuSeats;
+                for(int seat : round.PendingSeats()) {
+                    if(seat != m_humanSeat) {
+                        cpuSeats.push_back(seat);
+                    }
+                }
+                if(cpuSeats.empty()) {
+                    return;    // 人の操作待ち
+                }
+                // 打牌への返事の間は、打った人（CurrentSeat）は待っていない
+                const bool  selfTurn  = cpuSeats.size() == 1 && cpuSeats.front() == round.CurrentSeat();
+                const float thinkTime = (selfTurn ? kSelfThinkTime : kResponseThinkTime) / m_speed;
+                m_think += deltaTime;
+                if(m_think < thinkTime) {
+                    return;
+                }
+                m_think = 0.0f;
+                for(int seat : cpuSeats) {
+                    const auto legal = round.LegalActions(seat);
+                    if(legal.empty()) {
+                        continue;
+                    }
+                    round.Submit(m_cpus[seat].Decide(round, seat, legal));
+                    if(round.IsFinished()) {
+                        break;
+                    }
+                }
+                return;
+            }
+
+            case State::RoundEnd:
+                if(IsWaitingForConfirm()) {
+                    return;
+                }
+                m_match.FinishRound();
+                if(m_match.IsFinished()) {
+                    m_presenter.PresentMatchEnd(m_match);
+                    m_state = State::Finished;
+                } else {
+                    m_state = State::NeedRound;
+                }
+                return;
+
+            default: return;
+        }
+    }
+}    // namespace Mahjong::Game

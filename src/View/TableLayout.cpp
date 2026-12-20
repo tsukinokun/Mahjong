@@ -1,0 +1,133 @@
+//-------------------------------------------------------------
+//! @file    TableLayout.cpp
+//! @brief   卓の上の置き場所の計算
+//-------------------------------------------------------------
+#include "View/TableLayout.hpp"
+
+#include <cmath>
+
+namespace Mahjong::View {
+    namespace {
+        constexpr float kPi = 3.14159265358979f;
+
+        constexpr float kHandZ      = -0.36f;
+        constexpr float kHandStartX = -0.19f;
+        constexpr float kDrawnGap   = 0.01f;
+        constexpr float kRiverZ     = -0.085f;    // 河の1行目の奥の端
+        constexpr float kMeldZ      = -0.39f;
+
+        hlslpp::quaternion FacingRotation(TileFacing facing) {
+            switch(facing) {
+                case TileFacing::FaceDown: return hlslpp::quaternion::rotation_z(kPi);
+                case TileFacing::Standing: return hlslpp::quaternion::rotation_x(-kPi * 0.5f);
+                case TileFacing::Sideways: return hlslpp::quaternion::rotation_y(kPi * 0.5f);
+                default: return hlslpp::quaternion(0, 0, 0, 1);
+            }
+        }
+
+        float FacingHeight(TileFacing facing) {
+            return facing == TileFacing::Standing ? Dim::TileHeight * 0.5f : Dim::TileThickness * 0.5f;
+        }
+    }    // namespace
+
+    // hlslpp の quaternion と float3 の掛け算は向きの約束が読み取りにくいので、成分から直接計算する
+    // （ハミルトン積。描画は rotation_x などを標準の向きで回すことを画面で確かめてある）
+    hlslpp::quaternion Compose(const hlslpp::quaternion& outer, const hlslpp::quaternion& inner) {
+        const float aw = float(outer.w), ax = float(outer.x), ay = float(outer.y), az = float(outer.z);
+        const float bw = float(inner.w), bx = float(inner.x), by = float(inner.y), bz = float(inner.z);
+        return hlslpp::quaternion(aw * bx + ax * bw + ay * bz - az * by,
+                                  aw * by - ax * bz + ay * bw + az * bx,
+                                  aw * bz + ax * by - ay * bx + az * bw,
+                                  aw * bw - ax * bx - ay * by - az * bz);
+    }
+
+    hlslpp::float3 Rotate(const hlslpp::quaternion& q, const hlslpp::float3& v) {
+        const float w = float(q.w), qx = float(q.x), qy = float(q.y), qz = float(q.z);
+        const float vx = float(v.x), vy = float(v.y), vz = float(v.z);
+        // t = 2 * (u × v)、v' = v + w * t + u × t
+        const float tx = 2.0f * (qy * vz - qz * vy);
+        const float ty = 2.0f * (qz * vx - qx * vz);
+        const float tz = 2.0f * (qx * vy - qy * vx);
+        return hlslpp::float3(vx + w * tx + (qy * tz - qz * ty), vy + w * ty + (qz * tx - qx * tz), vz + w * tz + (qx * ty - qy * tx));
+    }
+
+    hlslpp::quaternion Nlerp(const hlslpp::quaternion& a, const hlslpp::quaternion& b, float t) {
+        float ax = float(a.x), ay = float(a.y), az = float(a.z), aw = float(a.w);
+        float bx = float(b.x), by = float(b.y), bz = float(b.z), bw = float(b.w);
+        if(ax * bx + ay * by + az * bz + aw * bw < 0.0f) {
+            bx = -bx, by = -by, bz = -bz, bw = -bw;
+        }
+        float x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t, w = aw + (bw - aw) * t;
+        const float len = std::sqrt(x * x + y * y + z * z + w * w);
+        if(len < 1.0e-6f) {
+            return b;
+        }
+        return hlslpp::quaternion(x / len, y / len, z / len, w / len);
+    }
+
+    TableLayout::TableLayout(int playerCount)
+        : m_playerCount(playerCount) {}
+
+    Pose TableLayout::ToWorld(int seat, const hlslpp::float3& local, TileFacing facing) const {
+        const hlslpp::quaternion yaw = hlslpp::quaternion::rotation_y(-kPi * 0.5f * static_cast<float>(seat));
+        Pose                     pose;
+        pose.position = Rotate(yaw, local) + hlslpp::float3(0.0f, Dim::TableTop, 0.0f);
+        pose.rotation = Compose(yaw, FacingRotation(facing));
+        return pose;
+    }
+
+    Pose TableLayout::WallPose(int index, int tileCount, int dealer, bool faceUp) const {
+        const int   n         = m_playerCount;
+        const int   perSide   = tileCount / (2 * n);
+        const int   stack     = index / 2;
+        const bool  top       = index % 2 == 0;
+        const int   side      = stack / perSide;
+        const int   j         = stack % perSide;
+        const int   seat      = ((dealer - side) % n + n) % n;
+        const float halfWidth = perSide * Dim::TileWidth * 0.5f;
+        const float z         = -(halfWidth + Dim::TileHeight * 0.5f + 0.005f);
+        const float x         = halfWidth - Dim::TileWidth * (static_cast<float>(j) + 0.5f);
+        const float y         = Dim::TileThickness * 0.5f + (top ? Dim::TileThickness : 0.0f);
+        return ToWorld(seat, hlslpp::float3(x, y, z), faceUp ? TileFacing::FaceUp : TileFacing::FaceDown);
+    }
+
+    Pose TableLayout::HandPose(int seat, int index, int count, bool drawn, int meldCount, bool open) const {
+        (void)meldCount;
+        float x = kHandStartX + Dim::TileWidth * (static_cast<float>(index) + 0.5f);
+        if(drawn && index == count - 1) {
+            x += kDrawnGap;
+        }
+        const TileFacing facing = open ? TileFacing::FaceUp : TileFacing::Standing;
+        const float      z      = open ? kHandZ - Dim::TileHeight * 0.25f : kHandZ;
+        return ToWorld(seat, hlslpp::float3(x, FacingHeight(facing), z), facing);
+    }
+
+    Pose TableLayout::RiverPose(int seat, int index, int sidewaysBefore, bool sideways) const {
+        const int   row   = index < 6 ? 0 : index < 12 ? 1 : 2;
+        const int   col   = index - row * 6;
+        const float width = sideways ? Dim::TileHeight : Dim::TileWidth;
+        const float left  = -3.0f * Dim::TileWidth + static_cast<float>(col) * Dim::TileWidth +
+                           static_cast<float>(sidewaysBefore) * (Dim::TileHeight - Dim::TileWidth);
+        const float rowFar = kRiverZ - static_cast<float>(row) * Dim::TileHeight;    // この行の奥の端
+        const float depth  = sideways ? Dim::TileWidth : Dim::TileHeight;
+        const float z      = rowFar - Dim::TileHeight + depth * 0.5f;                  // 手前の端をそろえる
+        const TileFacing facing = sideways ? TileFacing::Sideways : TileFacing::FaceUp;
+        return ToWorld(seat, hlslpp::float3(left + width * 0.5f, FacingHeight(facing), z), facing);
+    }
+
+    Pose TableLayout::MeldTilePose(int seat, float leftX, bool sideways, bool faceDown, bool stacked) const {
+        const float near  = kMeldZ - Dim::TileHeight * 0.5f;    // 手前の端
+        const float width = sideways ? Dim::TileHeight : Dim::TileWidth;
+        const float depth = sideways ? Dim::TileWidth : Dim::TileHeight;
+        float       z     = near + depth * 0.5f;
+        if(stacked) {
+            z += Dim::TileWidth;
+        }
+        const TileFacing facing = sideways ? TileFacing::Sideways : faceDown ? TileFacing::FaceDown : TileFacing::FaceUp;
+        return ToWorld(seat, hlslpp::float3(leftX + width * 0.5f, FacingHeight(facing), z), facing);
+    }
+
+    Pose TableLayout::RiichiStickPose(int seat) const {
+        return ToWorld(seat, hlslpp::float3(0.0f, 0.003f, kRiverZ + 0.02f), TileFacing::FaceUp);
+    }
+}    // namespace Mahjong::View

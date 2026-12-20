@@ -1,0 +1,75 @@
+//-------------------------------------------------------------
+//! @file    MatchDriver.hpp
+//! @brief   半荘を、演出に合わせて少しずつ進める
+//!
+//! 毎フレーム Update を呼ぶ。出来事を1つずつ演出へ渡し、演出の長さだけ待ってから次へ進む。
+//! 演出がすべて終わってから、CPU（と人）に行動を選ばせる。エンジンには依存しない。
+//-------------------------------------------------------------
+#pragma once
+#include "AI/CpuPlayer.hpp"
+#include "Mahjong/Match.hpp"
+
+#include <cstdint>
+#include <deque>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace Mahjong::Game {
+    //! 演出側が実装する
+    class IMatchPresenter {
+    public:
+        virtual ~IMatchPresenter() = default;
+        virtual void  BeginRound(const Match& match, const Round& round)   = 0;
+        //! 出来事を演出し、待つ秒数を返す
+        virtual float Present(const Match& match, const Round& round, const Event& e) = 0;
+        //! 局の結果を見せ、待つ秒数を返す
+        virtual float PresentRoundEnd(const Match& match, const Round& round) = 0;
+        virtual void  PresentMatchEnd(const Match& match)                   = 0;
+    };
+
+    class MatchDriver {
+    public:
+        //! humanSeat = 人が操作する席（-1 なら全員 CPU）
+        MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, IMatchPresenter& presenter);
+
+        void Update(float deltaTime);
+
+        bool IsFinished() const { return m_state == State::Finished; }
+        const Match& GetMatch() const { return m_match; }
+        //! 演出の速さ（1 = 通常）
+        void SetSpeed(float speed) { m_speed = speed; }
+
+        // ---- 人の操作 ----
+        int  HumanSeat() const { return m_humanSeat; }
+        //! 人の番で、演出も終わっているか
+        bool IsWaitingForHuman() const;
+        std::vector<Action> HumanLegalActions() const;
+        //! 人の行動を渡す。選べない行動なら false
+        bool SubmitHuman(const Action& action);
+        //! 局の結果を見せたあと、人が「次へ」を押すのを待っているか
+        bool IsWaitingForConfirm() const { return m_state == State::RoundEnd && m_humanSeat >= 0 && !m_confirmed; }
+        void Confirm() { m_confirmed = true; }
+
+        //! 席の人の名前（人は「あなた」、CPU は CpuProfile の名前）
+        const std::string& PlayerName(int seat) const { return m_names[seat]; }
+
+    private:
+        enum class State { NeedRound, Playing, RoundEnd, Finished };
+
+        bool PresentNextEvent();
+
+        Match                      m_match;
+        int                        m_humanSeat;
+        IMatchPresenter&           m_presenter;
+        std::vector<AI::CpuPlayer> m_cpus;
+        std::deque<Event>          m_events;
+        std::vector<std::string>   m_names;
+        bool                       m_confirmed = false;
+        State                      m_state     = State::NeedRound;
+        float                      m_wait      = 0.0f;
+        float                      m_think     = 0.0f;
+        float                      m_speed     = 1.0f;
+    };
+}    // namespace Mahjong::Game

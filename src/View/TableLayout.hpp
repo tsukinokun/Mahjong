@@ -1,0 +1,63 @@
+//-------------------------------------------------------------
+//! @file    TableLayout.hpp
+//! @brief   卓の上の置き場所の計算（山・手牌・河・副露・リーチ棒）
+//!
+//! 1ユニット = 1m。卓の中心が原点（高さは天板の上面）。
+//! 席の座標系: 席の人から見て +x が右、+z が卓の中心（奥）、+y が上。席0 は世界の -Z 側に座る。
+//! 席 s の座標系は席0 の座標系を Y 軸まわりに -90°*s 回したもの（手番の順に反時計回り）。
+//! 牌の座標系（表向きに寝かせたとき）: 幅が x、絵柄の縦が z（絵柄の上が +z）、厚みが y（表が +y）。
+//-------------------------------------------------------------
+#pragma once
+#include <hlsl++.h>
+
+namespace Mahjong::View {
+    namespace Dim {
+        inline constexpr float TileWidth     = 0.026f;    // x
+        inline constexpr float TileHeight    = 0.035f;    // z（絵柄の縦）
+        inline constexpr float TileThickness = 0.020f;    // y
+        inline constexpr float TableTop      = 0.72f;     // 天板の高さ
+        inline constexpr float TableHalf     = 0.45f;     // 天板の半分の幅
+    }    // namespace Dim
+
+    //! 位置と向き
+    struct Pose {
+        hlslpp::float3     position = hlslpp::float3(0, 0, 0);
+        hlslpp::quaternion rotation = hlslpp::quaternion(0, 0, 0, 1);
+    };
+
+    //! inner を回してから outer で回す向き
+    hlslpp::quaternion Compose(const hlslpp::quaternion& outer, const hlslpp::quaternion& inner);
+    //! ベクトルを q で回す
+    hlslpp::float3 Rotate(const hlslpp::quaternion& q, const hlslpp::float3& v);
+    //! 2つの向きの間（t = 0〜1）
+    hlslpp::quaternion Nlerp(const hlslpp::quaternion& a, const hlslpp::quaternion& b, float t);
+
+    //! 牌の置き方
+    enum class TileFacing { FaceUp, FaceDown, Standing, Sideways };
+
+    class TableLayout {
+    public:
+        explicit TableLayout(int playerCount);
+
+        //! 席の座標系の位置・置き方を世界の Pose へ
+        Pose ToWorld(int seat, const hlslpp::float3& local, TileFacing facing) const;
+
+        //! 山の i 枚目（Wall::AllTiles の添字）。dealer の山の右端から時計回りに並ぶ
+        Pose WallPose(int index, int tileCount, int dealer, bool faceUp) const;
+        //! 手牌の i 枚目（count 枚中）。drawn なら最後の1枚を少し離す。open なら倒して見せる
+        Pose HandPose(int seat, int index, int count, bool drawn, int meldCount, bool open) const;
+        //! 河の i 枚目。sidewaysBefore = それより前の同じ行にある横向きの牌の数、sideways = この牌が横向きか
+        Pose RiverPose(int seat, int index, int sidewaysBefore, bool sideways) const;
+        //! 副露の牌1枚。leftX = 席の座標系での牌の左端。stacked = 加槓で横向きの牌の上に重ねる
+        Pose MeldTilePose(int seat, float leftX, bool sideways, bool faceDown, bool stacked) const;
+        //! 副露を並べ始める右端（席の座標系の x）
+        static constexpr float MeldRightEdge = 0.43f;
+        //! リーチ棒
+        Pose RiichiStickPose(int seat) const;
+
+        int PlayerCount() const { return m_playerCount; }
+
+    private:
+        int m_playerCount;
+    };
+}    // namespace Mahjong::View
