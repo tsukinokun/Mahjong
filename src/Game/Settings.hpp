@@ -1,0 +1,33 @@
+//-------------------------------------------------------------
+//! @file    Settings.hpp
+//! @brief   遊ぶ人の設定（速さ・音量・動き・ルール）。Saved/Settings.ini に保存する
+//-------------------------------------------------------------
+#pragma once
+#include "Mahjong/RuleConfig.hpp"
+
+#include <string>
+
+namespace Mahjong::Game {
+    struct UserSettings {
+        int  speed       = 1;       //!< 0 = ゆっくり、1 = ふつう、2 = はやい
+        int  volume      = 4;       //!< 効果音の音量（0〜5）
+        bool calmMotion  = false;   //!< UI の動きを控えめにする
+        bool redFives    = true;    //!< 赤ドラ
+        bool openTanyao  = true;    //!< 喰いタン
+        bool tonpuusen   = false;   //!< 東風戦（false なら半荘戦）
+
+        //! 演出の速さの倍率
+        float SpeedScale() const;
+        //! 効果音の音量の倍率（0〜1）
+        float VolumeScale() const;
+        //! UI の動きの強さ（0〜1）
+        float MotionAmount() const { return calmMotion ? 0.35f : 1.0f; }
+        //! ルールに反映する
+        RuleConfig ApplyTo(RuleConfig rules) const;
+    };
+
+    //! 読み込む（無ければ既定値）
+    UserSettings LoadSettings(const std::string& path = "Saved/Settings.ini");
+    //! 保存する（フォルダが無ければ作る）
+    bool SaveSettings(const UserSettings& settings, const std::string& path = "Saved/Settings.ini");
+}    // namespace Mahjong::Game

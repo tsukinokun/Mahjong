@@ -13,7 +13,7 @@
 namespace Mahjong::View {
     namespace {
         constexpr float kRoundEndWaitHuman = 1.0f;    // その後は「次へ」を待つ
-        constexpr float kRoundEndWaitCpu   = 4.0f;
+        constexpr float kRoundEndWaitCpu   = 6.5f;    // 結果の演出を最後まで見せる
     }    // namespace
 
     void MatchPresenter::Initialize(Tsukino::ECS::Scene& scene, int playerCount, int humanSeat) {
@@ -21,13 +21,18 @@ namespace Mahjong::View {
         m_humanSeat = humanSeat;
         m_table.Initialize(scene, playerCount);
         m_hud.Initialize(scene, playerCount);
-        m_result.Initialize(scene);
+        m_result.Initialize(scene, &m_sounds);
         m_callout.Initialize(scene, playerCount);
         m_sounds.Load(scene);
         for(int seat = 0; seat < playerCount; ++seat) {
             m_seats.push_back(std::make_unique<SeatPresenter>(seat));
             m_names.push_back("席" + std::to_string(seat));
         }
+    }
+
+    void MatchPresenter::Update(float deltaTime) {
+        m_hud.Update(deltaTime);
+        m_result.Update(deltaTime);
     }
 
     void MatchPresenter::SetNames(const std::vector<std::string>& names) {
@@ -57,9 +62,6 @@ namespace Mahjong::View {
     }
 
     float MatchPresenter::PlaySoundAndCallout(const Event& e) {
-        const hlslpp::float4 callColor   = UI::Srgb(0.55f, 0.85f, 1.0f);
-        const hlslpp::float4 riichiColor = UI::Srgb(1.0f, 0.75f, 0.25f);
-        const hlslpp::float4 winColor    = UI::Srgb(1.0f, 0.35f, 0.25f);
         switch(e.type) {
             case EventType::Draw:
                 if(e.seat == m_humanSeat) {
@@ -71,7 +73,7 @@ namespace Mahjong::View {
                 if(e.riichi) {
                     Tsukino::Core::Log::Info("Callout: " + m_names[e.seat] + " リーチ");
                     m_sounds.Play(Sfx::Riichi, 0.7f);
-                    m_callout.Show(e.seat, "リーチ", riichiColor);
+                    m_callout.Show(e.seat, "リーチ", UI::CalloutKind::Riichi);
                     return 0.7f;    // 宣言を見せる間
                 }
                 return 0.0f;
@@ -79,12 +81,12 @@ namespace Mahjong::View {
                 const char* name = e.meld.type == MeldType::Chi ? "チー" : e.meld.type == MeldType::Pon ? "ポン" : "カン";
                 Tsukino::Core::Log::Info("Callout: " + m_names[e.seat] + " " + name);
                 m_sounds.Play(Sfx::Call, 0.7f);
-                m_callout.Show(e.seat, name, callColor);
+                m_callout.Show(e.seat, name, UI::CalloutKind::Call);
                 return 0.6f;
             }
             case EventType::Win:
                 m_sounds.Play(Sfx::Win, 0.8f);
-                m_callout.Show(e.seat, e.fromSeat >= 0 ? "ロン" : "ツモ", winColor);
+                m_callout.Show(e.seat, e.fromSeat >= 0 ? "ロン" : "ツモ", UI::CalloutKind::Win);
                 return 1.4f;
             case EventType::ExhaustiveDraw:
             case EventType::AbortiveDraw: m_sounds.Play(Sfx::RoundDraw, 0.7f); return 0.0f;

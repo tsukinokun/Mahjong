@@ -25,6 +25,8 @@ namespace Mahjong::View {
         //! humanSeat >= 0 なら、局の結果で「次へ」を待つ
         void Initialize(Tsukino::ECS::Scene& scene, int playerCount, int humanSeat);
         void SetNames(const std::vector<std::string>& names);
+        //! 毎フレーム呼ぶ（HUD の数字の数え上げなど）
+        void Update(float deltaTime);
 
         void  BeginRound(const Match& match, const Round& round) override;
         float Present(const Match& match, const Round& round, const Event& e) override;

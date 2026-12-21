@@ -18,6 +18,8 @@ namespace Mahjong::Scenes {
         std::uint64_t seed      = 1;
         int           humanSeat = -1;      // -1 なら全員 CPU（観戦）
         float         speed     = 1.0f;    // 演出の速さ
+        bool          autoHuman = false;   // 人の席をおまかせで進める（確かめる用）
+        RuleConfig    rules;               // ルール（設定の赤ドラ・喰いタン・東風戦を入れたもの）
     };
 
     //-------------------------------------------------------------
@@ -44,5 +46,6 @@ namespace Mahjong::Scenes {
         UI::HumanInput                      m_input;
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
+        float                               m_autoConfirm = 0.0f;
     };
 }    // namespace Mahjong::Scenes

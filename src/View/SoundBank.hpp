@@ -18,6 +18,9 @@ namespace Mahjong::View {
     public:
         void Load(Tsukino::ECS::Scene& scene);
         void Play(Sfx sfx, float volume = 1.0f) const;
+        //! すべての効果音に掛ける音量（設定の音量。0〜1）
+        static void  SetMasterVolume(float volume);
+        static float MasterVolume();
 
     private:
         Tsukino::ECS::Scene*                                                   m_scene = nullptr;

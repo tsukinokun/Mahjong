@@ -18,10 +18,17 @@ namespace Mahjong::View {
         }
     }
 
+    namespace {
+        float g_masterVolume = 0.8f;
+    }
+
     void SoundBank::Play(Sfx sfx, float volume) const {
         const auto& handle = m_sounds[static_cast<int>(sfx)];
-        if(m_scene != nullptr && handle.IsValid()) {
-            Tsukino::EngineIntegration::PlayAudio(*m_scene, handle, volume);
+        if(m_scene != nullptr && handle.IsValid() && g_masterVolume > 0.0f) {
+            Tsukino::EngineIntegration::PlayAudio(*m_scene, handle, volume * g_masterVolume);
         }
     }
+
+    void  SoundBank::SetMasterVolume(float volume) { g_masterVolume = volume < 0.0f ? 0.0f : volume > 1.0f ? 1.0f : volume; }
+    float SoundBank::MasterVolume() { return g_masterVolume; }
 }    // namespace Mahjong::View

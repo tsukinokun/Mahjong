@@ -4,6 +4,12 @@
 //-------------------------------------------------------------
 #include "UI/UiKit.hpp"
 
+#include "UI/Theme.hpp"
+
+#include <Tsukino/BuiltIn/ECS/Component/UIButtonFeedbackComponent.hpp>
+
+#include <algorithm>
+
 #include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/PointerTargetComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
@@ -26,6 +32,123 @@ namespace Mahjong::UI {
         button.panel = CreateUIPanel(scene, topLeft, size, color, parent, sortOrder, true);
         button.label = CreateUIText(scene, text, hlslpp::float2(0, 0), hlslpp::float4(1, 1, 1, 1), button.panel, sortOrder + 1, size, textScale);
         return button;
+    }
+
+    namespace {
+        //! 画像1組の情報。border は 9 スライスの帯（左・上・右・下。画像のピクセル）。すべて 0 なら伸ばして1枚で描く
+        struct SkinInfo {
+            const char*    name;
+            hlslpp::float4 border;
+        };
+
+        // Tools/gen_ui.py の帯の幅と揃える
+        const SkinInfo kSkins[] = {
+            {"Panel", hlslpp::float4(40, 40, 40, 52)},  {"Pill", hlslpp::float4(56, 54, 56, 58)}, {"Circle", hlslpp::float4(0, 0, 0, 0)},
+            {"Bubble", hlslpp::float4(72, 42, 42, 80)}, {"Cloud", hlslpp::float4(0, 0, 0, 0)},    {"Star", hlslpp::float4(0, 0, 0, 0)},
+            {"Heart", hlslpp::float4(0, 0, 0, 0)},      {"Paw", hlslpp::float4(0, 0, 0, 0)},
+        };
+
+        std::string TexturePath(const std::string& file) { return "Assets/Textures/UI/" + file + ".png"; }
+
+        void Center(Tsukino::ECS::Scene& scene, Tsukino::ECS::Entity entity) {
+            scene.GetRegistry().GetComponent<UIRectComponent>(entity).pivot = hlslpp::float2(0.5f, 0.5f);
+        }
+
+        //! 9 スライスの帯を、小さく描くときは縮める（帯が四角に収まるように）
+        void ApplySlice(SpriteComponent& sprite, const SkinInfo& info, const hlslpp::float2& size) {
+            sprite.sliceBorder = info.border;
+            const float w      = float(info.border.x + info.border.z);
+            const float h      = float(info.border.y + info.border.w);
+            if(w <= 0.0f || h <= 0.0f) {
+                return;
+            }
+            sprite.sliceScale = std::min({1.0f, float(size.x) / w, float(size.y) / h});
+        }
+    }    // namespace
+
+    Tsukino::ECS::Entity MakeNode(Tsukino::ECS::Scene& scene, const hlslpp::float2& center, Tsukino::ECS::Entity parent) {
+        auto  entity       = scene.CreateEntity();
+        auto& transform    = scene.GetRegistry().AddComponent<TransformComponent>(entity);
+        transform.position = hlslpp::float3(float(center.x), float(center.y), 0.0f);
+        transform.parent   = parent;
+        transform.dirty    = true;
+        return entity;
+    }
+
+    Soft MakeSoft(Tsukino::ECS::Scene& scene, Skin skin, const hlslpp::float2& center, const hlslpp::float2& size, const hlslpp::float4& color,
+                  Tsukino::ECS::Entity parent, int sortOrder, bool clickable) {
+        auto&           registry = scene.GetRegistry();
+        const SkinInfo& info     = kSkins[static_cast<int>(skin)];
+        Soft            soft;
+        soft.node = MakeNode(scene, center, parent);
+
+        soft.body = CreateUIPanel(scene, hlslpp::float2(0, 0), size, color, soft.node, sortOrder, clickable);
+        Center(scene, soft.body);
+        auto& body         = registry.GetComponent<SpriteComponent>(soft.body);
+        body.textureHandle = LoadAsset(scene, TexturePath(std::string(info.name) + "_Base"));
+        body.raycastTarget = clickable;
+        ApplySlice(body, info, size);
+
+        soft.line = CreateUIPanel(scene, hlslpp::float2(0, 0), size, hlslpp::float4(1, 1, 1, 1), soft.body, sortOrder + 1, false);
+        Center(scene, soft.line);
+        auto& line         = registry.GetComponent<SpriteComponent>(soft.line);
+        line.textureHandle = LoadAsset(scene, TexturePath(std::string(info.name) + "_Line"));
+        line.raycastTarget = false;
+        ApplySlice(line, info, size);
+        return soft;
+    }
+
+    void SetSoftSize(Tsukino::ECS::Scene& scene, const Soft& soft, const hlslpp::float2& size) {
+        auto& registry = scene.GetRegistry();
+        for(auto entity : {soft.body, soft.line}) {
+            registry.GetComponent<UIRectComponent>(entity).size = size;
+            auto& sprite                                        = registry.GetComponent<SpriteComponent>(entity);
+            const hlslpp::float4 border                                 = sprite.sliceBorder;
+            const float  w                                      = float(border.x + border.z);
+            const float  h                                      = float(border.y + border.w);
+            if(w > 0.0f && h > 0.0f) {
+                sprite.sliceScale = std::min({1.0f, float(size.x) / w, float(size.y) / h});
+            }
+        }
+    }
+
+    void SetSoftColor(Tsukino::ECS::Scene& scene, const Soft& soft, const hlslpp::float4& color) { SetPanelColor(scene, soft.body, color); }
+
+    Tsukino::ECS::Entity MakeLabel(Tsukino::ECS::Scene& scene, const std::string& text, const hlslpp::float2& center, const hlslpp::float2& boxSize,
+                                   float scale, Tsukino::ECS::Entity parent, int sortOrder) {
+        auto label = CreateUIText(scene, text, center, Theme::Choco(), parent, sortOrder, boxSize, scale);
+        Center(scene, label);
+        SetOutline(scene, label, Theme::Milk(), 3.0f);
+        return label;
+    }
+
+    void SetOutline(Tsukino::ECS::Scene& scene, Tsukino::ECS::Entity text, const hlslpp::float4& color, float width) {
+        auto& font        = scene.GetRegistry().GetComponent<FontComponent>(text);
+        font.outlineColor = color;
+        font.outlineWidth = width;
+    }
+
+    SoftButton MakeSoftButton(Tsukino::ECS::Scene& scene, Skin skin, const std::string& text, const hlslpp::float2& center, const hlslpp::float2& size,
+                              const hlslpp::float4& color, Tsukino::ECS::Entity parent, int sortOrder, float textScale) {
+        SoftButton button;
+        button.soft  = MakeSoft(scene, skin, center, size, color, parent, sortOrder, true);
+        button.label = MakeLabel(scene, text, hlslpp::float2(0, -2), size, textScale, button.soft.body, sortOrder + 2);
+        auto& feedback        = scene.GetRegistry().AddComponent<UIButtonFeedbackComponent>(button.soft.body);
+        feedback.hoverScale   = 1.07f;
+        feedback.pressScale   = 0.9f;
+        feedback.clickPunch   = 0.18f;
+        feedback.punchSeconds = 0.4f;
+        return button;
+    }
+
+    Tsukino::ECS::Entity MakeDecor(Tsukino::ECS::Scene& scene, const std::string& name, const hlslpp::float2& center, const hlslpp::float2& size,
+                                   const hlslpp::float4& color, Tsukino::ECS::Entity parent, int sortOrder) {
+        auto decor = CreateUIPanel(scene, center, size, color, parent, sortOrder, false);
+        Center(scene, decor);
+        auto& sprite         = scene.GetRegistry().GetComponent<SpriteComponent>(decor);
+        sprite.textureHandle = LoadAsset(scene, TexturePath(name));
+        sprite.raycastTarget = false;
+        return decor;
     }
 
     void SetVisible(Tsukino::ECS::Scene& scene, Tsukino::ECS::Entity root, bool visible) {

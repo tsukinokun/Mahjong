@@ -4,9 +4,16 @@
 //-------------------------------------------------------------
 #include "UI/HumanInput.hpp"
 
+#include "Mahjong/Shanten.hpp"
+#include "UI/Motion.hpp"
+#include "UI/Theme.hpp"
+
 #include <Tsukino/BuiltIn/ECS/Camera/CameraUtility.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
+
+#include <Tsukino/Core/Log.hpp>
 
 #include <algorithm>
 
@@ -16,9 +23,23 @@ using Tsukino::BuiltIn::ECS::CameraComponent;
 namespace Mahjong::UI {
     namespace {
         const hlslpp::float2 kScreen(1280.0f, 720.0f);    // UI の基準の大きさ
-        constexpr float      kButtonW = 128.0f;
-        constexpr float      kButtonH = 48.0f;
-        constexpr float      kButtonY = 482.0f;    // 左右の席の名札（y 420〜454）の下
+
+        // ボタンの並び（右下から左へ、3 つで次の段へ上がる）
+        constexpr float kButtonRight  = 1252.0f;
+        constexpr float kButtonBottom = 618.0f;
+        constexpr float kButtonGap    = 14.0f;
+        constexpr float kRowStep      = 78.0f;
+        constexpr int   kPerRow       = 3;
+        const hlslpp::float2 kButtonSize(138.0f, 58.0f);
+        const hlslpp::float2 kWideSize(168.0f, 58.0f);
+        const hlslpp::float2 kWinSize(176.0f, 74.0f);
+
+        // 待ちの表示（左下。左の端をそろえる）
+        constexpr float kWaitLeft   = 22.0f;
+        constexpr float kWaitY      = 606.0f;
+        constexpr float kWaitHeight = 112.0f;
+        constexpr float kWaitStep   = 48.0f;
+        constexpr float kWaitChipH  = 50.0f;
 
         //! "456s" の形（数牌3枚、赤は 0）
         std::string RunNotation(std::vector<Tile> tiles) {
@@ -29,7 +50,6 @@ namespace Mahjong::UI {
             }
             return text + ToNotation(tiles.back()).substr(1);
         }
-        constexpr float      kButtonRight = 1250.0f;
 
         std::string ButtonLabel(const Action& a) {
             switch(a.type) {
@@ -47,14 +67,26 @@ namespace Mahjong::UI {
             }
         }
 
+        bool IsWin(ActionType type) { return type == ActionType::Tsumo || type == ActionType::Ron; }
+
         hlslpp::float4 ButtonColor(ActionType type) {
             switch(type) {
                 case ActionType::Tsumo:
-                case ActionType::Ron: return Srgb(0.75f, 0.2f, 0.15f);
-                case ActionType::Riichi: return Srgb(0.8f, 0.5f, 0.1f);
-                case ActionType::Pass: return Srgb(0.3f, 0.3f, 0.33f);
-                default: return Srgb(0.15f, 0.4f, 0.6f);
+                case ActionType::Ron: return Theme::Ichigo();
+                case ActionType::Riichi: return Theme::Hiyoko();
+                case ActionType::Pass: return Theme::Cream();
+                case ActionType::KyuushuKyuuhai: return Theme::Lavender();
+                default: return Theme::Mint();
             }
+        }
+
+        hlslpp::float2 ButtonSize(const Action& a) {
+            if(IsWin(a.type)) {
+                return kWinSize;
+            }
+            return a.type == ActionType::Chi || a.type == ActionType::Ankan || a.type == ActionType::Kakan || a.type == ActionType::KyuushuKyuuhai
+                       ? kWideSize
+                       : kButtonSize;
         }
 
         const Action* FindByTile(const std::vector<Action>& actions, const Tile& tile) {
@@ -70,20 +102,59 @@ namespace Mahjong::UI {
             }
             return nullptr;
         }
+
+        int Total(const TileCounts& counts) {
+            int n = 0;
+            for(auto c : counts) {
+                n += c;
+            }
+            return n;
+        }
     }    // namespace
 
     void HumanInput::Initialize(Tsukino::ECS::Scene& scene, Tsukino::ECS::Entity camera, const View::SoundBank* sounds) {
-        m_scene  = &scene;
-        m_camera = camera;
-        m_sounds = sounds;
+        m_scene        = &scene;
+        m_camera       = camera;
+        m_sounds       = sounds;
+        auto& registry = scene.GetRegistry();
         for(auto& picker : m_pickers) {
             picker = CreateUIPanel(scene, hlslpp::float2(0, 0), hlslpp::float2(10, 10), hlslpp::float4(0, 0, 0, 0), entt::null, 2, true);
             SetVisible(scene, picker, false);
         }
-        for(auto& button : m_buttons) {
-            button = MakeButton(scene, "", hlslpp::float2(0, kButtonY), hlslpp::float2(kButtonW, kButtonH), Srgb(0.15f, 0.4f, 0.6f), entt::null, 20, 0.62f);
-            SetVisible(scene, button.panel, false);
+        for(int i = 0; i < kMaxPickers; ++i) {
+            m_marks[i] = MakeSoft(scene, Skin::Star, hlslpp::float2(0, 0), hlslpp::float2(24, 26), Theme::Mint(), entt::null, 3);
+            Motion::IdleStyle style = Motion::Bouncy();
+            style.swayDeg           = 10.0f;
+            style.floatPx           = 3.0f;
+            Motion::Idle(registry, m_marks[i].body, style, 1000 + i);
+            SetVisible(scene, m_marks[i].node, false);
         }
+        for(int i = 0; i < kMaxButtons; ++i) {
+            SoftButton& button = m_buttons[i];
+            button = MakeSoftButton(scene, Skin::Pill, "", hlslpp::float2(0, 0), kButtonSize, Theme::Mint(), entt::null, 30, 0.66f);
+            m_buttonSparkles[i] = MakeNode(scene, hlslpp::float2(0, 0), button.soft.body);
+            const auto a        = MakeDecor(scene, "Sparkle", hlslpp::float2(-80, -30), hlslpp::float2(28, 28), Theme::Hiyoko(), m_buttonSparkles[i], 34);
+            const auto b        = MakeDecor(scene, "Sparkle", hlslpp::float2(82, 26), hlslpp::float2(22, 22), Theme::Milk(), m_buttonSparkles[i], 34);
+            Motion::Twinkle(registry, a, 1100 + i);
+            Motion::Twinkle(registry, b, 1120 + i);
+            SetVisible(scene, button.soft.node, false);
+        }
+
+        m_note     = MakeSoft(scene, Skin::Pill, hlslpp::float2(640, 506), hlslpp::float2(196, 46), Theme::Hiyoko(), entt::null, 36);
+        m_noteText = MakeLabel(scene, "", hlslpp::float2(0, -2), hlslpp::float2(196, 46), 0.52f, m_note.body, 38);
+        Motion::Idle(registry, m_note.body, Motion::Bouncy(), 1200);
+        Motion::Hide(registry, m_note.body);
+
+        m_waitPanel = MakeSoft(scene, Skin::Panel, hlslpp::float2(200, kWaitY), hlslpp::float2(200, kWaitHeight), Theme::Milk(), entt::null, 6);
+        m_waitTitle = MakeLabel(scene, "待ち", hlslpp::float2(0, 0), hlslpp::float2(70, 70), 0.5f, m_waitPanel.body, 9);
+        for(int i = 0; i < kMaxWaits; ++i) {
+            m_waitChips[i] = MakeTileChip(scene, Tile{}, hlslpp::float2(0, 0), kWaitChipH, m_waitPanel.body, 8);
+            m_waitLeft[i]  = MakeLabel(scene, "", hlslpp::float2(0, 0), hlslpp::float2(48, 26), 0.4f, m_waitPanel.body, 11);
+        }
+        Motion::IdleStyle waitIdle = Motion::Gentle();
+        waitIdle.tiltDeg           = 1.2f;
+        Motion::Idle(registry, m_waitPanel.body, waitIdle, 1300);
+        SetVisible(scene, m_waitPanel.node, false);
     }
 
     bool HumanInput::IsSelectable(const Tile& tile) const {
@@ -93,16 +164,91 @@ namespace Mahjong::UI {
         return FindByTile(m_riichiMode ? m_riichiDiscards : m_discards, tile) != nullptr;
     }
 
+    //-------------------------------------------------------------
+    // 小さな札
+    //-------------------------------------------------------------
+    void HumanInput::ShowNote(const std::string& text, const hlslpp::float4& color, const hlslpp::float2& center, float seconds) {
+        auto& registry = m_scene->GetRegistry();
+        SetText(*m_scene, m_noteText, text);
+        SetSoftColor(*m_scene, m_note, color);
+        SetPosition(*m_scene, m_note.node, center);
+        Motion::PopIn(registry, m_note.body);
+        if(seconds > 0.0f) {
+            Motion::PopOut(registry, m_note.body, seconds);
+        }
+    }
+
+    void HumanInput::HideNote() { Motion::PopOut(m_scene->GetRegistry(), m_note.body); }
+
+    //-------------------------------------------------------------
+    // ボタン
+    //-------------------------------------------------------------
+    void HumanInput::StyleButton(int index, const Action& action) {
+        SoftButton&          button = m_buttons[index];
+        const hlslpp::float2 size   = ButtonSize(action);
+        SetText(*m_scene, button.label, ButtonLabel(action));
+        SetSoftColor(*m_scene, button.soft, ButtonColor(action.type));
+        SetSoftSize(*m_scene, button.soft, size);
+        SetSize(*m_scene, button.label, size);
+        auto& font = m_scene->GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::FontComponent>(button.label);
+        font.scale = IsWin(action.type) ? 0.95f : 0.66f;
+        SetVisible(*m_scene, m_buttonSparkles[index], IsWin(action.type));
+    }
+
+    void HumanInput::LayoutButtons() {
+        auto&     registry = m_scene->GetRegistry();
+        const int count    = static_cast<int>(m_buttonActions.size());
+        // 右下が最後のボタン（スキップ）。右から左へ並べ、3 つで上の段へ
+        float x   = kButtonRight;
+        int   row = 0;
+        int   col = 0;
+        for(int k = 0; k < count; ++k) {
+            const int            i    = count - 1 - k;
+            const hlslpp::float2 size = ButtonSize(m_buttonActions[i]);
+            if(col == kPerRow) {
+                col = 0;
+                ++row;
+                x = kButtonRight;
+            }
+            // 段ごと・ボタンごとに少し高さを変える（きっちり並べない）
+            const float jitter = (k % 2 == 0 ? 0.0f : -5.0f) + static_cast<float>(row) * 2.0f;
+            const float cx     = x - float(size.x) * 0.5f;
+            const float cy     = kButtonBottom - static_cast<float>(row) * kRowStep + jitter;
+            SetPosition(*m_scene, m_buttons[i].soft.node, hlslpp::float2(cx, cy));
+            x -= float(size.x) + kButtonGap;
+            ++col;
+
+            Motion::IdleStyle style = Motion::Bouncy();
+            style.tiltDeg           = (k % 2 == 0 ? 1.5f : -2.0f);
+            if(IsWin(m_buttonActions[i].type)) {
+                style.breathe = 0.05f;
+                style.swayDeg = 2.5f;
+            }
+            Motion::Idle(registry, m_buttons[i].soft.body, style, 1400 + static_cast<std::uint32_t>(i));
+            SetVisible(*m_scene, m_buttons[i].soft.node, true);
+            Motion::PopIn(registry, m_buttons[i].soft.body, 0.07f * static_cast<float>(k));
+        }
+        m_buttonRows = count == 0 ? 0 : (count - 1) / kPerRow + 1;
+        for(int i = count; i < kMaxButtons; ++i) {
+            SetVisible(*m_scene, m_buttons[i].soft.node, false);
+        }
+    }
+
     void HumanInput::Activate(Game::MatchDriver& driver, View::TableView& table) {
         const std::vector<Action> legal = driver.HumanLegalActions();
         m_active     = true;
         m_riichiMode = false;
+        m_lastHover  = -1;
+        m_autoFrames = 0;
+        m_autoHover  = -1;
         m_discards.clear();
         m_riichiDiscards.clear();
         m_buttonActions.clear();
+        m_tenpaiDiscards.clear();
 
         bool hasRiichi = false;
         bool hasPass   = false;
+        bool hasRon    = false;
         for(const Action& a : legal) {
             switch(a.type) {
                 case ActionType::Discard: m_discards.push_back(a); break;
@@ -111,7 +257,10 @@ namespace Mahjong::UI {
                     hasRiichi = true;
                     break;
                 case ActionType::Pass: hasPass = true; break;
-                default: m_buttonActions.push_back(a); break;
+                default:
+                    hasRon = hasRon || a.type == ActionType::Ron;
+                    m_buttonActions.push_back(a);
+                    break;
             }
         }
         m_selfTurn = !m_discards.empty();
@@ -124,38 +273,71 @@ namespace Mahjong::UI {
         if(m_buttonActions.size() > kMaxButtons) {
             m_buttonActions.resize(kMaxButtons);
         }
-
-        // 右から並べる（スキップが一番右）
-        const int count = static_cast<int>(m_buttonActions.size());
-        for(int i = 0; i < kMaxButtons; ++i) {
-            Button& button = m_buttons[i];
-            if(i >= count) {
-                SetVisible(*m_scene, button.panel, false);
-                continue;
+        for(int i = 0; i < static_cast<int>(m_buttonActions.size()); ++i) {
+            StyleButton(i, m_buttonActions[i]);
+        }
+        LayoutButtons();
+        if(!m_buttonActions.empty()) {
+            std::string names;
+            for(const Action& a : m_buttonActions) {
+                names += " " + ButtonLabel(a);
             }
-            const Action& a = m_buttonActions[i];
-            SetText(*m_scene, button.label, ButtonLabel(a));
-            SetPanelColor(*m_scene, button.panel, ButtonColor(a.type));
-            SetPosition(*m_scene, button.panel, hlslpp::float2(kButtonRight - (count - i) * (kButtonW + 10.0f), kButtonY));
-            SetVisible(*m_scene, button.panel, true);
+            Tsukino::Core::Log::Info("UI: buttons" + names);
+        }
+
+        // 打つとテンパイになる牌
+        if(m_selfTurn) {
+            const Round* round = driver.GetMatch().CurrentRoundPtr();
+            if(round != nullptr) {
+                const Hand& hand   = round->Player(driver.HumanSeat()).hand;
+                TileCounts  counts = hand.ConcealedCounts();
+                for(const Tile& t : table.HandTiles(driver.HumanSeat())) {
+                    if(FindByTile(m_discards, t) == nullptr || counts[t.type] == 0) {
+                        continue;
+                    }
+                    --counts[t.type];
+                    if(Shanten(counts, hand.MeldCount()) == 0) {
+                        m_tenpaiDiscards.push_back(t.id);
+                    }
+                    ++counts[t.type];
+                }
+            }
+        }
+
+        // 小さな札
+        const float noteY    = kButtonBottom - static_cast<float>(m_buttonRows) * kRowStep + 18.0f;
+        const bool  hasTsumo = std::any_of(m_buttonActions.begin(), m_buttonActions.end(), [](const Action& a) { return a.type == ActionType::Tsumo; });
+        if(hasTsumo) {
+            ShowNote("ツモれるよ！", Theme::Ichigo(), hlslpp::float2(1150, noteY), 0.0f);
+        } else if(m_selfTurn) {
+            ShowNote("あなたの番", Theme::Hiyoko(), hlslpp::float2(640, 506), 0.9f);
+        } else if(!m_buttonActions.empty()) {
+            ShowNote(hasRon ? "ロンできるよ！" : "鳴けるよ", hasRon ? Theme::Ichigo() : Theme::Mint(), hlslpp::float2(1150, noteY), 0.0f);
         }
         RefreshDimming(driver, table);
     }
 
-    void HumanInput::Deactivate(View::TableView& table) {
-        m_active     = false;
-        m_selfTurn   = false;
-        m_riichiMode = false;
+    void HumanInput::Deactivate(View::TableView& table, int pressedButton) {
+        auto& registry = m_scene->GetRegistry();
+        m_active       = false;
+        m_selfTurn     = false;
+        m_riichiMode   = false;
         for(auto& picker : m_pickers) {
             SetVisible(*m_scene, picker, false);
         }
-        for(auto& button : m_buttons) {
-            SetVisible(*m_scene, button.panel, false);
+        for(auto& mark : m_marks) {
+            SetVisible(*m_scene, mark.node, false);
         }
+        // 押したボタンは弾んでから、他はすぐに縮んで消える
+        for(int i = 0; i < static_cast<int>(m_buttonActions.size()) && i < kMaxButtons; ++i) {
+            Motion::PopOut(registry, m_buttons[i].soft.body, i == pressedButton ? 0.28f : 0.0f);
+        }
+        HideNote();
         for(const Tile& t : m_dimmed) {
             table.SetDimmed(t, false);
         }
         m_dimmed.clear();
+        m_tenpaiDiscards.clear();
     }
 
     void HumanInput::RefreshDimming(Game::MatchDriver& driver, View::TableView& table) {
@@ -175,27 +357,31 @@ namespace Mahjong::UI {
     }
 
     void HumanInput::PlacePickers(Game::MatchDriver& driver, View::TableView& table) {
-        const int   seat  = driver.HumanSeat();
-        const auto& hand  = table.HandTiles(seat);
+        const int   seat     = driver.HumanSeat();
+        const auto& hand     = table.HandTiles(seat);
         auto&       registry = m_scene->GetRegistry();
         const auto& camera   = registry.GetComponent<CameraComponent>(m_camera);
 
         int hover = -1;
         for(int i = 0; i < kMaxPickers; ++i) {
             const Tsukino::ECS::Entity picker = m_pickers[i];
-            if(i >= static_cast<int>(hand.size()) || !IsSelectable(hand[i])) {
+            const bool selectable = i < static_cast<int>(hand.size()) && IsSelectable(hand[i]);
+            if(!selectable) {
                 SetVisible(*m_scene, picker, false);
+                SetVisible(*m_scene, m_marks[i].node, false);
                 continue;
             }
             // 立てた牌の表の四角（浮かせた分も含める）を画面へ写す
-            const View::Pose     pose = table.HandTilePose(seat, i);
-            const float          hw   = View::Dim::TileWidth * 0.5f;
-            const float          hh   = View::Dim::TileHeight * 0.5f;
+            const View::Pose     pose     = table.HandTilePose(seat, i);
+            const float          hw       = View::Dim::TileWidth * 0.5f;
+            const float          hh       = View::Dim::TileHeight * 0.5f;
             const hlslpp::float3 topLeft  = pose.position + hlslpp::float3(-hw, hh + 0.012f, 0.0f);
             const hlslpp::float3 botRight = pose.position + hlslpp::float3(hw, -hh, 0.0f);
-            hlslpp::float2       a, b;
+            const hlslpp::float3 above    = pose.position + hlslpp::float3(0.0f, hh, 0.0f);
+            hlslpp::float2       a, b, top;
             if(!Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, topLeft, kScreen, a) ||
-               !Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, botRight, kScreen, b)) {
+               !Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, botRight, kScreen, b) ||
+               !Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, above, kScreen, top)) {
                 SetVisible(*m_scene, picker, false);
                 continue;
             }
@@ -205,12 +391,185 @@ namespace Mahjong::UI {
             if(Hovered(*m_scene, picker)) {
                 hover = i;
             }
+
+            // 打つとテンパイになる牌に星（リーチできる牌はひよこ色）
+            const bool tenpai = std::find(m_tenpaiDiscards.begin(), m_tenpaiDiscards.end(), hand[i].id) != m_tenpaiDiscards.end();
+            SetVisible(*m_scene, m_marks[i].node, tenpai);
+            if(tenpai) {
+                SetPosition(*m_scene, m_marks[i].node, top - hlslpp::float2(0.0f, 20.0f));
+                SetSoftColor(*m_scene, m_marks[i], FindByTile(m_riichiDiscards, hand[i]) != nullptr ? Theme::Hiyoko() : Theme::Mint());
+            }
+        }
+        if(hover < 0 && m_autoHover >= 0) {
+            hover = m_autoHover;    // おまかせで選ぶ牌
         }
         table.SetHover(seat, hover);
+        m_lastHover = hover;
     }
 
-    void HumanInput::Submit(Game::MatchDriver& driver, View::TableView& table, const Action& action) {
-        Deactivate(table);
+    //-------------------------------------------------------------
+    // 待ち
+    //-------------------------------------------------------------
+    HumanInput::WaitView HumanInput::ComputeWaits(const Game::MatchDriver& driver, const Tile* discard) const {
+        WaitView     view;
+        const Round* round = driver.GetMatch().CurrentRoundPtr();
+        if(round == nullptr) {
+            return view;
+        }
+        const int   seat   = driver.HumanSeat();
+        const Hand& hand   = round->Player(seat).hand;
+        TileCounts  counts = hand.ConcealedCounts();
+        if(discard != nullptr) {
+            if(counts[discard->type] == 0) {
+                return view;
+            }
+            --counts[discard->type];
+            view.preview = true;
+        }
+        if(Total(counts) % 3 != 1) {
+            return view;
+        }
+        const TileCounts visible = round->VisibleCounts(seat);
+        for(TileType type : WaitingTypes(counts, hand.MeldCount())) {
+            view.types.push_back(type);
+            view.left.push_back(std::max(0, 4 - static_cast<int>(visible[type])));
+        }
+        return view;
+    }
+
+    void HumanInput::ShowWaits(const WaitView& view) {
+        if(view == m_waitShown && m_waitVisible == !view.types.empty()) {
+            return;
+        }
+        m_waitShown = view;
+        auto& registry = m_scene->GetRegistry();
+        if(view.types.empty()) {
+            if(m_waitVisible) {
+                SetVisible(*m_scene, m_waitPanel.node, false);
+                m_waitVisible = false;
+            }
+            return;
+        }
+        const int   count = std::min(static_cast<int>(view.types.size()), kMaxWaits);
+        const float width = 108.0f + kWaitStep * static_cast<float>(count);
+        SetSoftSize(*m_scene, m_waitPanel, hlslpp::float2(width, kWaitHeight));
+        SetPosition(*m_scene, m_waitPanel.node, hlslpp::float2(kWaitLeft + width * 0.5f, kWaitY));
+        SetSoftColor(*m_scene, m_waitPanel, view.preview ? Theme::Hex(0xFFF1C9) : Theme::Milk());
+        SetText(*m_scene, m_waitTitle, view.preview ? "切ると\n待ち" : "待ち");
+        SetPosition(*m_scene, m_waitTitle, hlslpp::float2(-width * 0.5f + 46.0f, -4.0f));
+        for(int i = 0; i < kMaxWaits; ++i) {
+            const bool shown = i < count;
+            SetVisible(*m_scene, m_waitChips[i].soft.node, shown);
+            SetVisible(*m_scene, m_waitLeft[i], shown);
+            if(!shown) {
+                continue;
+            }
+            const float x = -width * 0.5f + 94.0f + kWaitStep * (static_cast<float>(i) + 0.5f);
+            Tile        tile;
+            tile.type = view.types[i];
+            SetTileChip(*m_scene, m_waitChips[i], tile);
+            SetPosition(*m_scene, m_waitChips[i].soft.node, hlslpp::float2(x, -12.0f));
+            SetPosition(*m_scene, m_waitLeft[i], hlslpp::float2(x, 34.0f));
+            SetText(*m_scene, m_waitLeft[i], "残" + std::to_string(view.left[i]));
+            SetTextColor(*m_scene, m_waitLeft[i], view.left[i] == 0 ? Theme::Ichigo() : Theme::Choco());
+            Motion::PopIn(registry, m_waitChips[i].soft.body, 0.05f * static_cast<float>(i));
+        }
+        SetVisible(*m_scene, m_waitPanel.node, true);
+        Tsukino::Core::Log::Info(std::string("UI: waits ") + (view.preview ? "preview " : "") + std::to_string(count));
+        if(!m_waitVisible) {
+            Motion::PopIn(registry, m_waitPanel.body);
+        } else {
+            Motion::Bump(registry, m_waitPanel.body, 0.06f);
+        }
+        m_waitVisible = true;
+    }
+
+    void HumanInput::UpdateWaits(const Game::MatchDriver& driver, const View::TableView& table, int hoverIndex) {
+        const Round* round = driver.GetMatch().CurrentRoundPtr();
+        if(round == nullptr) {
+            return;
+        }
+        const int   seat = driver.HumanSeat();
+        const auto& hand = table.HandTiles(seat);
+
+        // 手と、カーソルを乗せた牌が変わったときだけ数え直す
+        std::string key;
+        for(const Tile& t : round->Player(seat).hand.concealed) {
+            key += static_cast<char>(t.id);
+        }
+        key += static_cast<char>(round->Player(seat).hand.MeldCount());
+        const Tile* hovered = nullptr;
+        if(m_active && m_selfTurn && hoverIndex >= 0 && hoverIndex < static_cast<int>(hand.size()) &&
+           std::find(m_tenpaiDiscards.begin(), m_tenpaiDiscards.end(), hand[hoverIndex].id) != m_tenpaiDiscards.end()) {
+            hovered = &hand[hoverIndex];
+            key += '#';
+            key += static_cast<char>(hovered->id);
+        }
+        if(key == m_waitKey) {
+            return;
+        }
+        m_waitKey = key;
+
+        if(hovered != nullptr) {
+            ShowWaits(ComputeWaits(driver, hovered));
+            return;
+        }
+        const WaitView current = ComputeWaits(driver, nullptr);
+        if(Total(round->Player(seat).hand.ConcealedCounts()) % 3 == 1) {
+            m_waitCurrent = current;
+            ShowWaits(current);
+        } else {
+            // 14 枚のとき（ツモった後）は、ツモる前の待ちをそのまま見せる
+            ShowWaits(m_waitCurrent);
+        }
+    }
+
+    bool HumanInput::AutoStep(Game::MatchDriver& driver, View::TableView& table) {
+        if(!m_autoPlay) {
+            return false;
+        }
+        if(m_autoFrames == 0) {
+            m_autoAction = driver.SuggestForHuman();
+        }
+        ++m_autoFrames;
+        const bool discardLike = m_autoAction.type == ActionType::Discard || m_autoAction.type == ActionType::Riichi;
+        auto       buttonOf    = [&](ActionType type) {
+            for(int i = 0; i < static_cast<int>(m_buttonActions.size()); ++i) {
+                const Action& a = m_buttonActions[i];
+                if(a.type == type && (type != ActionType::Chi || (a.tiles.size() == m_autoAction.tiles.size() && a.tiles[0].id == m_autoAction.tiles[0].id))) {
+                    return i;
+                }
+            }
+            return -1;
+        };
+        if(m_autoAction.type == ActionType::Riichi && !m_riichiMode && m_autoFrames == 30) {
+            const int i = buttonOf(ActionType::Riichi);
+            if(i >= 0) {
+                m_riichiMode = true;
+                SetText(*m_scene, m_buttons[i].label, "リーチ取消");
+                Motion::Bump(m_scene->GetRegistry(), m_buttons[i].soft.body, 0.15f);
+                ShowNote("切る牌をえらんでね", Theme::Hiyoko(), hlslpp::float2(640, 506), 1.6f);
+                RefreshDimming(driver, table);
+            }
+        }
+        if(discardLike && m_autoFrames == 45) {
+            const auto& hand = table.HandTiles(driver.HumanSeat());
+            for(int i = 0; i < static_cast<int>(hand.size()); ++i) {
+                if(hand[i].id == m_autoAction.tile.id) {
+                    m_autoHover = i;
+                }
+            }
+        }
+        if(m_autoFrames < 80) {
+            return false;
+        }
+        Tsukino::Core::Log::Info("UI: auto " + std::string(discardLike ? "discard" : ButtonLabel(m_autoAction)));
+        Submit(driver, table, m_autoAction, discardLike ? -1 : buttonOf(m_autoAction.type));
+        return true;
+    }
+
+    void HumanInput::Submit(Game::MatchDriver& driver, View::TableView& table, const Action& action, int pressedButton) {
+        Deactivate(table, pressedButton);
         driver.SubmitHuman(action);
     }
 
@@ -222,6 +581,7 @@ namespace Mahjong::UI {
             if(m_active) {
                 Deactivate(table);
             }
+            UpdateWaits(driver, table, -1);
             return;
         }
         if(!m_active) {
@@ -236,9 +596,13 @@ namespace Mahjong::UI {
             }
         }
 
-        // ボタン（前のフレームで見えていたものだけが押される）
+        if(AutoStep(driver, table)) {
+            return;
+        }
+
+        // ボタン
         for(int i = 0; i < static_cast<int>(m_buttonActions.size()); ++i) {
-            if(!Clicked(*m_scene, m_buttons[i].panel)) {
+            if(!Clicked(*m_scene, m_buttons[i].soft.body)) {
                 continue;
             }
             const Action& a = m_buttonActions[i];
@@ -248,14 +612,19 @@ namespace Mahjong::UI {
             if(a.type == ActionType::Riichi) {
                 m_riichiMode = !m_riichiMode;
                 SetText(*m_scene, m_buttons[i].label, m_riichiMode ? "リーチ取消" : "リーチ");
+                Motion::Wiggle(m_scene->GetRegistry(), m_buttons[i].soft.body, 10.0f);
+                if(m_riichiMode) {
+                    ShowNote("切る牌をえらんでね", Theme::Hiyoko(), hlslpp::float2(640, 506), 1.6f);
+                }
                 RefreshDimming(driver, table);
                 return;
             }
-            Submit(driver, table, a);
+            Submit(driver, table, a, i);
             return;
         }
 
         if(!m_selfTurn) {
+            UpdateWaits(driver, table, -1);
             return;
         }
         // 手牌
@@ -272,5 +641,6 @@ namespace Mahjong::UI {
             }
         }
         PlacePickers(driver, table);
+        UpdateWaits(driver, table, m_lastHover);
     }
 }    // namespace Mahjong::UI

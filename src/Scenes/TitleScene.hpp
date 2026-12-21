@@ -3,6 +3,8 @@
 //! @brief   タイトル画面（対局開始・観戦・終了）
 //-------------------------------------------------------------
 #pragma once
+#include "Game/Settings.hpp"
+#include "UI/SettingsPanel.hpp"
 #include "UI/UiKit.hpp"
 #include "View/SoundBank.hpp"
 
@@ -11,6 +13,10 @@
 namespace Mahjong::Scenes {
     class TitleScene : public Tsukino::EngineIntegration::GameSceneBase {
     public:
+        //! openSettings なら、設定画面を開いた状態で始める（確かめる用）
+        explicit TitleScene(bool openSettings = false)
+            : m_openSettingsAtStart(openSettings) {}
+
         void OnUpdate(Tsukino::EngineIntegration::EngineAPI& api, float deltaTime) override;
         void OnExit() override {}
 
@@ -18,9 +24,17 @@ namespace Mahjong::Scenes {
         void OnInitialize(Tsukino::EngineIntegration::EngineAPI& api) override;
 
     private:
-        UI::Button m_play;
-        UI::Button m_watch;
-        UI::Button m_quit;
+        UI::SoftButton m_play;
+        UI::SoftButton m_watch;
+        UI::SoftButton m_quit;
+        UI::SoftButton m_settingsButton;
+        UI::SettingsPanel  m_settingsPanel;
+        Game::UserSettings m_user;
+        Tsukino::ECS::Entity m_subtitle{entt::null};
+        Tsukino::ECS::Entity m_logo[2]{entt::null, entt::null};
+        float                m_logoTimer = 0.0f;
+        int                  m_logoTurn  = 0;
+        bool                 m_openSettingsAtStart = false;
         View::SoundBank m_sounds;
     };
 }    // namespace Mahjong::Scenes

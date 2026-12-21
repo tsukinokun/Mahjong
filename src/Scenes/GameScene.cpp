@@ -36,18 +36,18 @@ namespace Mahjong::Scenes {
         AddDirectionalLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f), 3.0f);
         GetEngineContext(m_scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
 
-        Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Plane, hlslpp::float3(0, 0, 0), hlslpp::float3(8, 1, 8)), 0.35f, 0.28f, 0.22f);
+        Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Plane, hlslpp::float3(0, 0, 0), hlslpp::float3(8, 1, 8)), 0.93f, 0.80f, 0.76f);    // 床（UI のクリームに合わせた淡い色）
         // 卓の台と天板（緑のラシャ）、縁
         Tint(m_scene,
              CreatePrimitive(m_scene, PrimitiveShape::Cube, hlslpp::float3(0, TableTop * 0.5f - 0.01f, 0), hlslpp::float3(TableHalf * 2 + 0.1f, TableTop - 0.02f, TableHalf * 2 + 0.1f)),
-             0.15f, 0.12f, 0.10f);
-        Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, hlslpp::float3(0, TableTop - 0.005f, 0), hlslpp::float3(TableHalf * 2, 0.01f, TableHalf * 2)), 0.10f, 0.38f, 0.24f);
+             0.70f, 0.50f, 0.40f);
+        Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, hlslpp::float3(0, TableTop - 0.005f, 0), hlslpp::float3(TableHalf * 2, 0.01f, TableHalf * 2)), 0.27f, 0.56f, 0.50f);    // ミント寄りのラシャ
         for(int side = 0; side < 4; ++side) {
             const float s   = side < 2 ? 1.0f : -1.0f;
             const bool  onX = side % 2 == 0;
             const hlslpp::float3 pos   = onX ? hlslpp::float3(s * (TableHalf + 0.025f), TableTop + 0.005f, 0) : hlslpp::float3(0, TableTop + 0.005f, s * (TableHalf + 0.025f));
             const hlslpp::float3 scale = onX ? hlslpp::float3(0.05f, 0.03f, TableHalf * 2 + 0.1f) : hlslpp::float3(TableHalf * 2 + 0.1f, 0.03f, 0.05f);
-            Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, pos, scale), 0.25f, 0.17f, 0.12f);
+            Tint(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, pos, scale), 0.86f, 0.64f, 0.48f);    // 明るい木の縁
         }
     }
 
@@ -55,6 +55,7 @@ namespace Mahjong::Scenes {
         AddDefaultSystems(m_scene);
         AddDefaultUISystems(m_scene);
         AddUICamera(m_scene, hlslpp::float2(1280, 720));
+        m_rules = m_settings.rules;
         BuildRoom();
 
         m_presenter.Initialize(m_scene, m_rules.playerCount, m_settings.humanSeat);
@@ -66,12 +67,14 @@ namespace Mahjong::Scenes {
         }
         m_presenter.SetNames(names);
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
+        m_input.SetAutoPlay(m_settings.autoHuman);
         Tsukino::Core::Log::Info("GameScene: initialized (seed " + std::to_string(m_settings.seed) + ", human " +
                                  std::to_string(m_settings.humanSeat) + ")");
     }
 
     void GameScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_scene.Update(deltaTime);
+        m_presenter.Update(deltaTime);
 
         // 結果画面のボタン（次へ／タイトルへ）
         if(m_presenter.Result().ButtonClicked()) {
@@ -81,6 +84,14 @@ namespace Mahjong::Scenes {
                 return;
             }
             m_driver->Confirm();
+        }
+        // おまかせのときは、結果を少し見せてから自分で次へ進む
+        if(m_settings.autoHuman && m_driver->IsWaitingForConfirm()) {
+            m_autoConfirm += deltaTime;
+            if(m_autoConfirm > 4.0f) {
+                m_autoConfirm = 0.0f;
+                m_driver->Confirm();
+            }
         }
         m_input.Update(*m_driver, m_presenter.Table());
         m_driver->Update(deltaTime);

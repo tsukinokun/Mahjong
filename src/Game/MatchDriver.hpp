@@ -48,6 +48,8 @@ namespace Mahjong::Game {
         std::vector<Action> HumanLegalActions() const;
         //! 人の行動を渡す。選べない行動なら false
         bool SubmitHuman(const Action& action);
+        //! 人の席で CPU ならどうするか（おまかせ・確かめる用）
+        Action SuggestForHuman();
         //! 局の結果を見せたあと、人が「次へ」を押すのを待っているか
         bool IsWaitingForConfirm() const { return m_state == State::RoundEnd && m_humanSeat >= 0 && !m_confirmed; }
         void Confirm() { m_confirmed = true; }

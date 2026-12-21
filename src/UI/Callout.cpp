@@ -4,68 +4,66 @@
 //-------------------------------------------------------------
 #include "UI/Callout.hpp"
 
-#include <Tsukino/BuiltIn/ECS/Component/FontComponent.hpp>
-#include <Tsukino/BuiltIn/ECS/Component/TransformComponent.hpp>
-#include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
-#include <Tsukino/BuiltIn/ECS/UI/UITweenUtility.hpp>
-#include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
+#include "UI/Motion.hpp"
+#include "UI/Theme.hpp"
 
-using namespace Tsukino::BuiltIn::ECS;
+#include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
 namespace Mahjong::UI {
     namespace {
         // 掛け声の中心（画面の UI 座標）。席0 が手前
         const hlslpp::float2 kCenter[kMaxPlayers] = {
-            hlslpp::float2(640.0f, 480.0f),
-            hlslpp::float2(1010.0f, 330.0f),
-            hlslpp::float2(640.0f, 190.0f),
-            hlslpp::float2(270.0f, 330.0f),
+            hlslpp::float2(640.0f, 470.0f),
+            hlslpp::float2(1010.0f, 262.0f),
+            hlslpp::float2(640.0f, 196.0f),
+            hlslpp::float2(270.0f, 262.0f),
         };
-        const hlslpp::float2 kBox(360.0f, 110.0f);
-        constexpr std::uint32_t kTagPop  = 0x4341'0001;
-        constexpr std::uint32_t kTagFade = 0x4341'0002;
+        const hlslpp::float2 kBubble(230.0f, 132.0f);
+        constexpr float      kTilt[kMaxPlayers] = {-3.0f, 4.0f, 2.5f, -4.0f};
+        constexpr float      kShowSeconds       = 1.05f;
     }    // namespace
 
     void Callout::Initialize(Tsukino::ECS::Scene& scene, int playerCount) {
-        m_scene = &scene;
+        m_scene       = &scene;
+        m_playerCount = playerCount;
+        auto& registry = scene.GetRegistry();
         for(int seat = 0; seat < playerCount; ++seat) {
-            auto text = Tsukino::EngineIntegration::CreateUIText(scene, "", kCenter[seat], hlslpp::float4(1, 1, 1, 1), entt::null, 25, kBox, 1.6f);
-            auto& registry = scene.GetRegistry();
-            // 真ん中を基準にして、拡大しても中心が動かないようにする
-            registry.GetComponent<UIRectComponent>(text).pivot = hlslpp::float2(0.5f, 0.5f);
-            auto& font        = registry.GetComponent<FontComponent>(text);
-            font.outlineColor = hlslpp::float4(0.02f, 0.02f, 0.02f, 1.0f);
-            font.outlineWidth = 4.0f;
-            m_texts[seat]     = text;
+            Slot& slot  = m_slots[seat];
+            slot.bubble = MakeSoft(scene, Skin::Bubble, kCenter[seat], kBubble, Theme::SeatColor(seat), entt::null, 40);
+            // 吹き出しのしっぽの分だけ、文字を上へ
+            slot.text = MakeLabel(scene, "", hlslpp::float2(4, -14), hlslpp::float2(kBubble.x - 20.0f, 80.0f), 1.35f, slot.bubble.body, 43);
+            SetOutline(scene, slot.text, Theme::Milk(), 5.0f);
+            slot.star = MakeSoft(scene, Skin::Star, hlslpp::float2(96, -52), hlslpp::float2(48, 51), Theme::Hiyoko(), slot.bubble.body, 44);
+            slot.burst.Initialize(scene, slot.bubble.node, 10, 39);
+
+            Motion::IdleStyle idle = Motion::Bouncy();
+            idle.tiltDeg           = kTilt[seat];
+            idle.swayDeg           = 2.0f;
+            Motion::Idle(registry, slot.bubble.body, idle, 900 + seat);
+            Motion::Hide(registry, slot.bubble.body);
         }
     }
 
-    void Callout::Show(int seat, const std::string& text, const hlslpp::float4& color) {
-        if(seat < 0 || seat >= kMaxPlayers || m_texts[seat] == Tsukino::ECS::Entity{entt::null}) {
+    void Callout::Show(int seat, const std::string& text, CalloutKind kind) {
+        if(seat < 0 || seat >= m_playerCount) {
             return;
         }
         auto& registry = m_scene->GetRegistry();
-        auto& font     = registry.GetComponent<FontComponent>(m_texts[seat]);
-        font.text      = text;
-        font.color     = color;
+        Slot& slot     = m_slots[seat];
+        SetText(*m_scene, slot.text, text);
+        SetSoftColor(*m_scene, slot.bubble, kind == CalloutKind::Win ? Theme::Ichigo() : Theme::SeatColor(seat));
+        SetTextColor(*m_scene, slot.text, Theme::Choco());
+        SetVisible(*m_scene, slot.star.node, kind == CalloutKind::Riichi);
 
-        UITween pop;
-        pop.property = UITweenProperty::Scale;
-        pop.from     = 0.4f;
-        pop.to       = 1.0f;
-        pop.duration = 0.3f;
-        pop.ease     = Tsukino::Core::Math::Easing::EaseType::OutBack;
-        pop.tag      = kTagPop;
-        UITweenUtility::Play(registry, m_texts[seat], pop);
-
-        UITween fade;
-        fade.property  = UITweenProperty::Alpha;
-        fade.from      = 1.0f;
-        fade.to        = 0.0f;
-        fade.delay     = 0.9f;
-        fade.duration  = 0.35f;
-        fade.holdAtEnd = true;
-        fade.tag       = kTagFade;
-        UITweenUtility::Play(registry, m_texts[seat], fade);
+        Motion::PopIn(registry, slot.bubble.body);
+        Motion::Wiggle(registry, slot.bubble.body, 8.0f);
+        const float hold = kind == CalloutKind::Win ? kShowSeconds + 0.5f : kShowSeconds;
+        Motion::PopOut(registry, slot.bubble.body, hold);
+        if(kind == CalloutKind::Riichi) {
+            Motion::PopIn(registry, slot.star.body, 0.12f);
+        }
+        if(kind != CalloutKind::Call) {
+            slot.burst.Play(kind == CalloutKind::Win ? 170.0f : 120.0f, 0.08f);
+        }
     }
 }    // namespace Mahjong::UI

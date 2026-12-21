@@ -60,6 +60,15 @@ namespace Mahjong::Game {
         return m_match.CurrentRoundPtr()->LegalActions(m_humanSeat);
     }
 
+    Action MatchDriver::SuggestForHuman() {
+        const Round* round = m_match.CurrentRoundPtr();
+        const auto   legal = HumanLegalActions();
+        if(round == nullptr || legal.empty()) {
+            return Action{};
+        }
+        return m_cpus[m_humanSeat].Decide(*round, m_humanSeat, legal);
+    }
+
     bool MatchDriver::SubmitHuman(const Action& action) {
         if(!IsWaitingForHuman() || action.seat != m_humanSeat) {
             return false;

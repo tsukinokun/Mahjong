@@ -1,32 +1,102 @@
 //-------------------------------------------------------------
 //! @file    ResultPanel.hpp
-//! @brief   局の結果（和了の役・点、流局、点の増減）と最終順位の画面
+//! @brief   局の結果と最終順位の画面
+//!
+//! 一度に全部を出さず、順に出していく（和了の人 → 手牌 → ドラ → 役を1つずつ → 符・翻 →
+//! 満貫などの判子 → 点数の数え上げ → 4人の点数の増減 → 次へ）。
+//! 画面を押すと演出を飛ばして最後の状態にする。
 //-------------------------------------------------------------
 #pragma once
 #include "Mahjong/Match.hpp"
-#include "UI/UiKit.hpp"
+#include "UI/Widgets.hpp"
+#include "View/SoundBank.hpp"
 
+#include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace Mahjong::UI {
     class ResultPanel {
     public:
-        void Initialize(Tsukino::ECS::Scene& scene);
+        void Initialize(Tsukino::ECS::Scene& scene, const View::SoundBank* sounds);
 
         //! 局の結果。showButton なら「次へ」を出す
         void ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton);
         //! 最終順位と「タイトルへ」
         void ShowStandings(const Match& match, const std::vector<std::string>& names);
         void Hide();
+        //! 毎フレーム呼ぶ（順に出す演出・数え上げ）
+        void Update(float deltaTime);
 
         bool ButtonClicked() const;
 
     private:
-        Tsukino::ECS::Scene* m_scene = nullptr;
-        Tsukino::ECS::Entity m_root{entt::null};
-        Tsukino::ECS::Entity m_title{entt::null};
-        Tsukino::ECS::Entity m_body{entt::null};
-        Button               m_button;
+        static constexpr int kMaxHand  = 18;
+        static constexpr int kMaxDora  = 5;
+        static constexpr int kMaxYaku  = 14;
+
+        struct YakuRow {
+            Tsukino::ECS::Entity node{entt::null};
+            Tsukino::ECS::Entity name{entt::null};
+            Tsukino::ECS::Entity han{entt::null};
+        };
+        struct Card {
+            Soft                 soft;
+            Tsukino::ECS::Entity rank{entt::null};
+            Tsukino::ECS::Entity name{entt::null};
+            Tsukino::ECS::Entity score{entt::null};
+            Tsukino::ECS::Entity delta{entt::null};
+            Soft                 crown;
+            CountUp              count;
+        };
+        struct Step {
+            float                 at = 0.0f;
+            std::function<void()> run;
+        };
+
+        void Begin();
+        void At(float seconds, std::function<void()> run);
+        void FinishAll();
+        void HideContents();
+        void Pop(Tsukino::ECS::Entity node, Tsukino::ECS::Entity body, float bump = 0.0f);
+        void PlaceTileRow(const std::vector<Tile>& tiles, const std::vector<bool>& sideways, const std::vector<float>& gapsBefore, int glowIndex);
+        void PlaceDoraRow(const std::vector<Tile>& dora, const std::vector<Tile>& ura);
+        void SetupCard(int index, int seat, const std::string& name, int before, int after, const std::string& note, float delay);
+
+        Tsukino::ECS::Scene*   m_scene  = nullptr;
+        const View::SoundBank* m_sounds = nullptr;
+
+        Tsukino::ECS::Entity m_root{entt::null};    // 全体の表示の切り替え
+        Tsukino::ECS::Entity m_backdrop{entt::null};
+        Soft                 m_panel;
+        Soft                 m_header;
+        Tsukino::ECS::Entity m_headerText{entt::null};
+        Tsukino::ECS::Entity m_subText{entt::null};
+
+        std::array<TileChip, kMaxHand> m_hand{};
+        Tsukino::ECS::Entity           m_handRow{entt::null};
+        Tsukino::ECS::Entity           m_doraLabel{entt::null};
+        Tsukino::ECS::Entity           m_uraLabel{entt::null};
+        std::array<TileChip, kMaxDora> m_dora{};
+        std::array<TileChip, kMaxDora> m_ura{};
+        Tsukino::ECS::Entity           m_doraRow{entt::null};
+
+        std::array<YakuRow, kMaxYaku> m_yaku{};
+        Tsukino::ECS::Entity          m_fuHan{entt::null};
+        Soft                          m_stamp;
+        Tsukino::ECS::Entity          m_stampText{entt::null};
+        Tsukino::ECS::Entity          m_points{entt::null};
+        CountUp                       m_pointsCount;
+        Tsukino::ECS::Entity          m_message{entt::null};    // 流局などの文
+
+        std::array<Card, kMaxPlayers> m_cards{};
+        SparkleBurst                  m_burst;
+        SoftButton                    m_button;
+
+        std::vector<Step> m_steps;
+        std::size_t       m_next = 0;
+        float             m_time = 0.0f;
+        bool              m_showButton = false;
     };
 }    // namespace Mahjong::UI

@@ -1,0 +1,254 @@
+"""画面 UI の画像を作る（仮素材。同じ名前・大きさの手描き画像に差し替えてよい）。
+
+使い方（ゲームのルートで）:
+    python -I Tools/gen_ui.py
+
+出力: Assets/Textures/UI/
+    <名前>_Base.png  形の塗り（白）。ゲームの中で tintColor を掛けて色を付ける
+    <名前>_Line.png  輪郭線・下の影・上のつや・下側の陰（こげ茶と白。色は付けない）
+    Sparkle.png / Dot.png / Disc.png  塗りだけの小物（白）
+
+ゲームでは Base を奥、Line を手前に同じ大きさで重ねる。
+9 スライスで伸ばす画像の帯の幅（sliceBorder）は src/UI/UiKit.cpp の kSkins と揃える。
+
+「AI っぽさ」を消すため、輪郭を手描きのようにわずかに揺らす（形ごとに揺れ方を変える）。
+"""
+
+import math
+import random
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFilter
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT_DIR = ROOT / "Assets/Textures/UI"
+
+SS = 4  # 大きく描いて縮め、縁をなめらかにする
+BROWN = (90, 58, 53)
+
+LINE_HALF = 1.6       # 輪郭線の太さの半分（px）
+SHADOW_DROP = 5       # 下の影のずれ（px）
+SHADOW_ALPHA = 0.28
+SHADE_DEPTH = 7       # 下側の陰の厚み（px）
+SHADE_ALPHA = 0.10
+GLOSS_INSET = 5       # つやの線の内側への入り（px）
+GLOSS_ALPHA = 0.55
+
+
+# ---------------------------------------------------------------- 形の点列
+def rounded_rect(x0, y0, x1, y1, r, steps=20):
+    pts = []
+    corners = [(x1 - r, y0 + r, -90), (x1 - r, y1 - r, 0), (x0 + r, y1 - r, 90), (x0 + r, y0 + r, 180)]
+    for cx, cy, start in corners:
+        for i in range(steps + 1):
+            a = math.radians(start + 90 * i / steps)
+            pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def circle(cx, cy, r, steps=96):
+    return [(cx + r * math.cos(2 * math.pi * i / steps), cy + r * math.sin(2 * math.pi * i / steps)) for i in range(steps)]
+
+
+def ellipse(cx, cy, rx, ry, steps=96):
+    return [(cx + rx * math.cos(2 * math.pi * i / steps), cy + ry * math.sin(2 * math.pi * i / steps)) for i in range(steps)]
+
+
+def star(cx, cy, outer, inner, points=5):
+    pts = []
+    for i in range(points * 2):
+        r = outer if i % 2 == 0 else inner
+        a = math.radians(-90 + 180 * i / points)
+        pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+
+def heart(cx, cy, size, steps=120):
+    pts = []
+    for i in range(steps):
+        t = 2 * math.pi * i / steps
+        x = 16 * math.sin(t) ** 3
+        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        pts.append((cx + x * size / 32, cy - y * size / 32))
+    return pts
+
+
+def sparkle(cx, cy, r, steps=120):
+    # アステロイド（4つの尖りが内側に反った星）
+    pts = []
+    for i in range(steps):
+        t = 2 * math.pi * i / steps
+        pts.append((cx + r * math.cos(t) ** 3, cy + r * math.sin(t) ** 3))
+    return pts
+
+
+def wobble(pts, seed, amp=0.75):
+    """輪郭を法線の向きにわずかに揺らす（手描き風）。周長に沿った低い周波数の波を重ねる"""
+    rng = random.Random(seed)
+    waves = [(f, rng.uniform(0, 2 * math.pi), w) for f, w in ((2, 0.55), (3, 0.3), (5, 0.2), (8, 0.1))]
+    n = len(pts)
+    lengths = [0.0]
+    for i in range(1, n + 1):
+        ax, ay = pts[i - 1]
+        bx, by = pts[i % n]
+        lengths.append(lengths[-1] + math.hypot(bx - ax, by - ay))
+    total = lengths[-1]
+    out = []
+    for i in range(n):
+        px, py = pts[i - 1]
+        nx_, ny_ = pts[(i + 1) % n]
+        tx, ty = nx_ - px, ny_ - py
+        tl = math.hypot(tx, ty) or 1.0
+        normal = (ty / tl, -tx / tl)
+        u = lengths[i] / total
+        d = amp * sum(w * math.sin(2 * math.pi * f * u + p) for f, p, w in waves)
+        out.append((pts[i][0] + normal[0] * d, pts[i][1] + normal[1] * d))
+    return out
+
+
+# ---------------------------------------------------------------- 描画
+def new_mask(w, h):
+    return Image.new("L", (w * SS, h * SS), 0)
+
+
+def fill(mask, pts, round_px=0.0):
+    d = ImageDraw.Draw(mask)
+    scaled = [(x * SS, y * SS) for x, y in pts]
+    d.polygon(scaled, fill=255)
+    if round_px > 0:
+        # 尖った角を丸める（同じ色の太い線でなぞる）
+        d.line(scaled + [scaled[0]], fill=255, width=int(round_px * 2 * SS), joint="curve")
+
+
+def shifted(mask, dy):
+    out = Image.new("L", mask.size, 0)
+    out.paste(mask, (0, int(dy * SS)))
+    return out
+
+
+def grow(mask, px):
+    size = int(px * SS) * 2 + 1
+    return mask.filter(ImageFilter.MaxFilter(size)) if px > 0 else mask.filter(ImageFilter.MinFilter(size))
+
+
+def shrink(mask, px):
+    return mask.filter(ImageFilter.MinFilter(int(px * SS) * 2 + 1))
+
+
+def subtract(a, b):
+    from PIL import ImageChops
+
+    return ImageChops.subtract(a, b)
+
+
+def multiply(a, b):
+    from PIL import ImageChops
+
+    return ImageChops.multiply(a, b)
+
+
+def layer(color, alpha_mask, alpha):
+    img = Image.new("RGBA", alpha_mask.size, color + (0,))
+    img.putalpha(alpha_mask.point(lambda v: int(v * alpha)))
+    return img
+
+
+def save(img, name, w, h):
+    img.resize((w, h), Image.LANCZOS).save(OUT_DIR / name)
+
+
+def make_skin(name, w, h, mask):
+    """形のマスクから Base と Line を作って保存する"""
+    outer = grow(mask, LINE_HALF)
+    inner = shrink(mask, LINE_HALF)
+
+    base = Image.new("RGBA", mask.size, (255, 255, 255, 0))
+    base.putalpha(mask)
+
+    line = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    shadow = subtract(shifted(outer, SHADOW_DROP), outer)
+    line.alpha_composite(layer(BROWN, shadow, SHADOW_ALPHA))
+    shade = subtract(inner, shifted(inner, -SHADE_DEPTH)).filter(ImageFilter.GaussianBlur(2 * SS))
+    line.alpha_composite(layer(BROWN, multiply(shade, inner), SHADE_ALPHA))
+    glossBand = shrink(mask, GLOSS_INSET)
+    gloss = subtract(glossBand, shifted(glossBand, 2.5)).filter(ImageFilter.GaussianBlur(0.6 * SS))
+    line.alpha_composite(layer((255, 255, 255), gloss, GLOSS_ALPHA))
+    ring = subtract(outer, inner)
+    line.alpha_composite(layer(BROWN, ring, 1.0))
+
+    save(base, f"{name}_Base.png", w, h)
+    save(line, f"{name}_Line.png", w, h)
+
+
+def make_plain(name, w, h, mask):
+    img = Image.new("RGBA", mask.size, (255, 255, 255, 0))
+    img.putalpha(mask)
+    save(img, f"{name}.png", w, h)
+
+
+# ---------------------------------------------------------------- 各画像
+def main():
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+
+    # 9 スライスの板（帯: 左40 上40 右40 下52）
+    m = new_mask(128, 136)
+    fill(m, wobble(rounded_rect(8, 8, 120, 124, 32), seed=11))
+    make_skin("Panel", 128, 136, m)
+
+    # 9 スライスの丸ボタン（帯: 左56 上54 右56 下58）
+    m = new_mask(160, 112)
+    fill(m, wobble(rounded_rect(8, 8, 152, 100, 46), seed=23))
+    make_skin("Pill", 160, 112, m)
+
+    # 丸（バッジ・風・点数の玉）
+    m = new_mask(128, 136)
+    fill(m, wobble(circle(64, 64, 56), seed=37, amp=0.9))
+    make_skin("Circle", 128, 136, m)
+
+    # しっぽ付きの吹き出し（帯: 左72 上42 右42 下80。しっぽは左下の隅に収める）
+    m = new_mask(160, 176)
+    fill(m, wobble(rounded_rect(8, 8, 152, 128, 32), seed=41))
+    fill(m, [(30, 116), (62, 116), (22, 158)], round_px=4)
+    make_skin("Bubble", 160, 176, m)
+
+    # 雲（タイトルのボタン。伸ばさずに使う）
+    m = new_mask(320, 150)
+    fill(m, wobble(rounded_rect(20, 62, 300, 132, 35), seed=53))
+    for i, (cx, cy, r) in enumerate([(78, 74, 44), (148, 56, 54), (222, 64, 47), (268, 88, 34), (46, 98, 30)]):
+        fill(m, wobble(circle(cx, cy, r), seed=60 + i, amp=0.8))
+    make_skin("Cloud", 320, 150, m)
+
+    # 星・ハート・肉球
+    m = new_mask(112, 120)
+    fill(m, wobble(star(56, 60, 44, 21), seed=71, amp=0.5), round_px=5)
+    make_skin("Star", 112, 120, m)
+
+    m = new_mask(112, 116)
+    fill(m, wobble(heart(56, 58, 88), seed=83))
+    make_skin("Heart", 112, 116, m)
+
+    m = new_mask(112, 116)
+    fill(m, wobble(ellipse(56, 74, 30, 25), seed=91))
+    for i, (cx, cy, r) in enumerate([(22, 44, 12), (43, 26, 13), (69, 26, 13), (90, 44, 12)]):
+        fill(m, wobble(ellipse(cx, cy, r, r * 1.15), seed=95 + i, amp=0.5))
+    make_skin("Paw", 112, 116, m)
+
+    # 塗りだけの小物
+    m = new_mask(64, 64)
+    fill(m, sparkle(32, 32, 29))
+    make_plain("Sparkle", 64, 64, m)
+
+    m = new_mask(32, 32)
+    fill(m, circle(16, 16, 14))
+    make_plain("Dot", 32, 32, m)
+
+    # 大きな丸（ゲージ・背景の丸。縁がぼやけないよう大きめに作る）
+    m = new_mask(128, 128)
+    fill(m, circle(64, 64, 62, steps=180))
+    make_plain("Disc", 128, 128, m)
+
+    print("wrote", OUT_DIR)
+
+
+if __name__ == "__main__":
+    main()

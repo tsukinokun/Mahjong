@@ -5,13 +5,18 @@
 //! 引数
 //!   --frames=N   N フレームで終了する（人がいなくても起動を確かめるため）
 //!   --autoplay   窓を開かず全員 CPU で半荘を打つ（--seed=N --matches=N --players=3|4）
-//!   --play / --watch  タイトルを飛ばして対局 / 観戦（--seed=N --speed=N）
+//!   --play / --watch  タイトルを飛ばして対局 / 観戦（--seed=N --speed=N。--play --auto で人の席もおまかせ）
 //-------------------------------------------------------------
 #include "Game/AutoPlay.hpp"
+#include "Game/Settings.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/TitleScene.hpp"
+#include "UI/Motion.hpp"
+#include "View/SoundBank.hpp"
 
 #include <Tsukino/Core/Log.hpp>
+#include <Tsukino/Engine/Asset/AssetManager.hpp>
+#include <Tsukino/EngineIntegration/EngineContext.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineIntegration.hpp>
 
@@ -65,16 +70,24 @@ int main(int argc, char* argv[]) {
     if(!engine.Initialize(1280, 720, "麻雀")) {
         return EXIT_FAILURE;
     }
+    // UI の画像はミップマップを作らない（9 スライスの細い帯で縮小のにじみが出て、縁の線がはみ出して見えるため）
+    engine.GetContext().assetManager->SetTextureImportRule("Assets/Textures/UI", Tsukino::Asset::TextureImportRule{});
     Tsukino::EngineIntegration::EngineAPI api(engine.GetContext());
+    // 遊ぶ人の設定（音量・動きの強さ）を先に当てる
+    const Mahjong::Game::UserSettings user = Mahjong::Game::LoadSettings();
+    Mahjong::View::SoundBank::SetMasterVolume(user.VolumeScale());
+    Mahjong::UI::Motion::SetAmount(user.MotionAmount());
     // --play / --watch でタイトルを飛ばす（確かめるため）
     if(HasFlag(argc, argv, "--play") || HasFlag(argc, argv, "--watch")) {
         Mahjong::Scenes::GameSettings settings;
         settings.seed      = static_cast<std::uint64_t>(ReadIntArg(argc, argv, "--seed", static_cast<long long>(std::time(nullptr))));
         settings.speed     = static_cast<float>(ReadIntArg(argc, argv, "--speed", 1));
         settings.humanSeat = HasFlag(argc, argv, "--play") ? 0 : -1;
+        settings.autoHuman = HasFlag(argc, argv, "--auto");
+        settings.rules     = user.ApplyTo(Mahjong::RuleConfig{});
         api.ChangeScene(std::make_unique<Mahjong::Scenes::GameScene>(settings));
     } else {
-        api.ChangeScene(std::make_unique<Mahjong::Scenes::TitleScene>());
+        api.ChangeScene(std::make_unique<Mahjong::Scenes::TitleScene>(HasFlag(argc, argv, "--settings")));
     }
 
     long long frame = 0;
