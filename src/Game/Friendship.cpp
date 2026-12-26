@@ -11,8 +11,8 @@
 
 namespace Mahjong::Game {
     namespace {
-        // 1位なら 18、4位でも 10 増える。2話目は約2回、最後の4話目は約9回の半荘でひらく
-        constexpr int kLevelNeeds[kMaxFriendLevel] = {0, 20, 60, 120};
+        // 1位なら 18、4位でも 10 増える。2話目は約2回、4話目は約9回、最後の6話目は約23回の半荘でひらく
+        constexpr int kLevelNeeds[kMaxFriendLevel] = {0, 20, 60, 120, 200, 300};
         constexpr int kPointsMax                   = 9999;
         constexpr int kRankBonus[]                 = {10, 6, 4, 2};
     }    // namespace

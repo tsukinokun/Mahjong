@@ -14,6 +14,8 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <set>
+#include <string>
 
 namespace Mahjong::Scenes {
     //! 対局の設定
@@ -26,6 +28,7 @@ namespace Mahjong::Scenes {
         bool          showTells = true;    // くせ（読みのヒント）を見せる。観戦では出さない
         bool          testTells = false;   // 打牌のたびにくせを出す（確かめる用）
         std::array<int, 4> cast = {3, 0, 1, 2};    // 席の順のキャラ（Character::AllCharacters() の番号）
+        std::string   challenge;           // 挑戦状の id（ふつうの対局は空）
         RuleConfig    rules;               // ルール（設定の赤ドラ・喰いタン・東風戦を入れたもの）
     };
 
@@ -50,6 +53,8 @@ namespace Mahjong::Scenes {
         void GrowFriendship();
         //! おみやげとお願いを「もふもふ荘」の記録に入れ、結果の画面に出す
         void BringSouvenirs();
+        //! 挑戦状の結果を記録し、結果の画面に出す。もらったお礼は reward に足す
+        void SettleChallenge(Game::Records& records, Game::MatchReward& reward);
         //! お願いがかなったら札の色を変える
         void RefreshRequest();
 
@@ -59,11 +64,14 @@ namespace Mahjong::Scenes {
         Game::Clubhouse                     m_club;
         UI::RequestCard                     m_request;
         bool                                m_requestMet = false;
+        const Game::Challenge*              m_challenge  = nullptr;    // ふつうの対局では nullptr
+        std::string                         m_challengeText;
         View::MatchPresenter                m_presenter;
         UI::HumanInput                      m_input;
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
         bool                                m_bondGrown   = false;
+        std::set<std::string>               m_awayBefore;    // この半荘の前に、まだ来ていなかった子
         float                               m_autoConfirm = 0.0f;
     };
 }    // namespace Mahjong::Scenes

@@ -60,8 +60,8 @@ TEST(Story_GuestsExist) {
 }
 
 TEST(Friendship_Levels) {
-    CHECK(FriendLevel(0) == 1 && FriendLevel(19) == 1 && FriendLevel(20) == 2 && FriendLevel(60) == 3 && FriendLevel(120) == 4 && FriendLevel(9999) == 4);
-    CHECK(PointsToNextLevel(0) == 20 && PointsToNextLevel(59) == 1 && PointsToNextLevel(120) == 0);
+    CHECK(FriendLevel(0) == 1 && FriendLevel(19) == 1 && FriendLevel(20) == 2 && FriendLevel(60) == 3 && FriendLevel(120) == 4 && FriendLevel(199) == 4 && FriendLevel(200) == 5 && FriendLevel(300) == 6 && FriendLevel(9999) == 6);
+    CHECK(PointsToNextLevel(0) == 20 && PointsToNextLevel(59) == 1 && PointsToNextLevel(120) == 80 && PointsToNextLevel(300) == 0);
     CHECK(PartnerGain(1) > PartnerGain(2) && PartnerGain(3) > PartnerGain(4) && PartnerGain(4) > RivalGain());
 }
 
@@ -86,6 +86,6 @@ TEST(Friendship_SaveAndLoad) {
     const FriendshipBook loaded = FriendshipBook::Load(BookPath());
     CHECK(loaded.Of("Luka").points == 34 && loaded.IsRead("Luka", 1) && !loaded.IsRead("Luka", 0));
     CHECK(loaded.Of("Moko").points == 5 && loaded.Of("Haru").points == 0);
-    CHECK(loaded.Of("Shion").points == 0 && loaded.Of("Shion").read == 15u);
+    CHECK(loaded.Of("Shion").points == 0 && loaded.Of("Shion").read == 63u);
     CHECK(FriendshipBook::Load(BookPath() + ".none").Of("Luka").points == 0);
 }

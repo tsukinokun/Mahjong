@@ -24,6 +24,10 @@ namespace Mahjong::Character {
         EarFold,       //!< 片方の耳だけ折れる
         LookAway,      //!< 目線を卓からそらす
         Munch,         //!< 口がもぐもぐする
+        TailSway,      //!< しっぽが大きくゆれる
+        CheekPaw,      //!< ほおに手を当てる
+        ThroatPuff,    //!< のどがふくらむ
+        QuillRaise,    //!< 針が逆立つ
     };
 
     inline constexpr float kTellChance        = 0.50f;    // テンパイしていて、打牌ごとに出る割合

@@ -30,10 +30,16 @@ namespace Mahjong::UI {
         void ShowStandings(const Match& match, const std::vector<std::string>& names, const std::string& quote);
         //! 最終順位に、自分のキャラとの仲良し度の札を足す（ShowStandings のすぐ後に呼ぶ）
         void ShowFriendship(const std::string& characterId, const std::string& text, bool levelUp);
+        //! 最終順位の上に、うれしい知らせの札を足す（新しい子が来たとき）
+        void ShowNews(const std::string& text);
         //! もらった材料の札を足す（ShowRound・ShowStandings のすぐ後に呼ぶ）。title は札の見出し
         void ShowSouvenir(const Game::Materials& materials, const std::string& title);
         //! 最終順位に、お願いの結果を足す
         void ShowRequest(const Game::Request& request, bool met);
+        //! 最終順位に、挑戦状の結果を足す（お願いと同じ場所。どちらか1つだけ）
+        void ShowChallenge(const std::string& text, bool met);
+        //! 最終順位のボタンの文字（はじめは「タイトルへ」）
+        void SetExitLabel(const std::string& text) { m_exitLabel = text; }
         void Hide();
         //! 毎フレーム呼ぶ（順に出す演出・数え上げ）
         void Update(float deltaTime);
@@ -68,6 +74,9 @@ namespace Mahjong::UI {
             std::array<Tsukino::ECS::Entity, Game::kMaterialCount> icons{};    // 全部の材料を重ね、1つだけ見せる
             Tsukino::ECS::Entity                                   count{entt::null};
         };
+        std::string                                    m_exitLabel = "タイトルへ";
+        Soft                                           m_news;
+        Tsukino::ECS::Entity                           m_newsText{entt::null};
         Soft                                           m_souvenir;
         Tsukino::ECS::Entity                           m_souvenirTitle{entt::null};
         std::array<SouvenirSlot, Game::kMaterialCount> m_souvenirSlots{};

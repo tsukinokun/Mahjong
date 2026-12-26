@@ -42,6 +42,8 @@ namespace Mahjong::Game {
         const Match& GetMatch() const { return m_match; }
         //! 終わった局までの、人のおみやげとお願いの記録（観戦では使わない）
         const MatchTally& Tally() const { return m_tally; }
+        //! 対局する部屋の、テーマごとの家具の数（部屋のお願いに使う）
+        void SetRoom(const std::array<int, kThemeCount>& themes) { m_tally.SetRoom(themes); }
         //! 演出の速さ（1 = 通常）
         void SetSpeed(float speed) { m_speed = speed; }
 

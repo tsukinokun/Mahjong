@@ -7,13 +7,18 @@
 //!   --autoplay   窓を開かず全員 CPU で半荘を打つ（--seed=N --matches=N --players=3|4）
 //!   --clicks="x,y@秒;x,y@秒"  決めた時刻に画面を押す（1280×720 の座標。本物のマウスは動かさない）
 //!   --select  キャラ選択から始める / --story=N  おはなしから始める（N = キャラの番号×10＋話数）。--auto で自動で進む
+//!   --club  もふもふ荘の部屋から始める / --album  アルバムから始める
 //!   --profile  2秒ごとに、1フレームの時間の内訳をログへ書く
 //!   --play --auto は仲良し度を残さない（残すなら --keep）
 //!   --play / --watch  タイトルを飛ばして対局 / 観戦（--seed=N --speed=N。--play --auto で人の席もおまかせ）
 //-------------------------------------------------------------
 #include "Debug/ClickScript.hpp"
+#include "Character/Characters.hpp"
 #include "Game/AutoPlay.hpp"
+#include "Game/Friendship.hpp"
 #include "Game/Settings.hpp"
+#include "Scenes/AlbumScene.hpp"
+#include "Scenes/ChallengeScene.hpp"
 #include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/SelectScene.hpp"
@@ -145,11 +150,24 @@ int main(int argc, char* argv[]) {
         if(HasFlag(argc, argv, "--tonpuu")) {    // 東風戦（最終順位まで早く確かめるため）
             settings.rules.roundWindCount = 1;
         }
+        // 挑戦状の番号（0〜29）。決まりと相手も、その挑戦のものになる
+        const auto  number     = ReadIntArg(argc, argv, "--challenge", -1);
+        const auto& challenges = Mahjong::Game::AllChallenges();
+        if(settings.humanSeat == Mahjong::Game::kChallengeSeat && number >= 0 && number < static_cast<long long>(challenges.size())) {
+            const auto& challenge = challenges[static_cast<std::size_t>(number)];
+            settings.challenge    = challenge.id;
+            settings.rules        = challenge.Rules();
+            settings.cast         = Mahjong::Scenes::ChallengeScene::CastFor(challenge, user.cast[0]);
+        }
         api.ChangeScene(std::make_unique<Mahjong::Scenes::GameScene>(settings));
     } else if(const int story = static_cast<int>(ReadIntArg(argc, argv, "--story", -1)); story >= 0) {
-        const int character = std::clamp(story / 10, 0, 5);
-        const int episode   = std::clamp(story % 10, 1, 4) - 1;
+        const int character = std::clamp(story / 10, 0, static_cast<int>(Mahjong::Character::AllCharacters().size()) - 1);
+        const int episode   = std::clamp(story % 10, 1, Mahjong::Game::kMaxFriendLevel) - 1;
         api.ChangeScene(std::make_unique<Mahjong::Scenes::StoryScene>(character, episode, HasFlag(argc, argv, "--auto")));
+    } else if(HasFlag(argc, argv, "--album")) {    // アルバムから始める
+        api.ChangeScene(std::make_unique<Mahjong::Scenes::AlbumScene>());
+    } else if(HasFlag(argc, argv, "--challenges")) {    // 挑戦状の掲示板から始める
+        api.ChangeScene(std::make_unique<Mahjong::Scenes::ChallengeScene>());
     } else if(HasFlag(argc, argv, "--club")) {    // 部屋の飾り付けから始める
         api.ChangeScene(std::make_unique<Mahjong::Scenes::ClubScene>());
     } else if(HasFlag(argc, argv, "--select")) {    // キャラ選択から始める（--auto で自動で進む）

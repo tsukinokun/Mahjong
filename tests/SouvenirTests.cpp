@@ -90,10 +90,10 @@ TEST(Request_ListIsConsistent) {
         CHECK(Letters(r.line) <= 18);
         CHECK(!r.met(MatchTally{}));    // 何もしていないうちは、かなわない
     }
-    CHECK(ids.size() == AllRequests().size());
+    CHECK(ids.size() == AllRequests().size() && ids.size() == 40);
     CHECK((levels == std::set<int>{1, 2, 3}));
     for(const auto& info : Character::AllCharacters()) {
-        CHECK(from[info.id] == 3);
+        CHECK(from[info.id] >= 3);
     }
     CHECK(FindRequest(kFirstRequest) != nullptr);
 }
@@ -120,6 +120,43 @@ TEST(Request_NextIsFromSomeoneElse) {
         seen.insert(now);
     }
     CHECK(seen.size() == AllRequests().size());
+}
+
+TEST(Request_RoomAndComeback) {
+    MatchTally tally;
+    tally.SetRoom({0, 3, 0, 2, 0, 0});
+    CHECK(!FindRequest("RoomSea")->met(tally));    // 1局は打つ
+    RoundResult lose = WinBy(1, 0, {Yaku::Tanyao});
+    lose.deltas      = {-8000, 8000, 0, 0};
+    tally.AddRound(lose, 0);
+    CHECK(tally.LowestRank() == 4);
+    CHECK(FindRequest("RoomSea")->met(tally) && !FindRequest("RoomForest")->met(tally));
+    CHECK(!FindRequest("Comeback")->met(tally));
+    tally.Finish(2, 31000);
+    CHECK(FindRequest("Comeback")->met(tally) && FindRequest("Points30")->met(tally));
+
+    // 家具を持っていないテーマのお願いは出ない
+    for(std::uint64_t seed = 0; seed < 300; ++seed) {
+        Clubhouse  club;
+        MatchTally done;
+        done.Finish(3);
+        club.Receive(done, seed);
+        CHECK(club.CurrentRequest().room == Theme::None);
+    }
+}
+
+TEST(Request_AwayCharactersDoNotAsk) {
+    const std::set<std::string> away = {"Kohaku", "Ame"};
+    std::set<std::string>       asked;
+    Clubhouse                   club;
+    for(std::uint64_t seed = 0; seed < 400; ++seed) {
+        MatchTally done;
+        done.Finish(3);
+        club.Receive(done, seed, away);
+        asked.insert(club.CurrentRequest().from);
+    }
+    CHECK(!asked.contains("Kohaku") && !asked.contains("Ame"));
+    CHECK(asked.size() == Character::AllCharacters().size() - away.size());
 }
 
 TEST(Clubhouse_ReceivesSouvenirs) {

@@ -4,6 +4,9 @@
 //-------------------------------------------------------------
 #include "Scenes/TitleScene.hpp"
 
+#include "Game/Achievements.hpp"
+#include "Scenes/AlbumScene.hpp"
+#include "Scenes/ChallengeScene.hpp"
 #include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/SelectScene.hpp"
@@ -154,6 +157,21 @@ namespace Mahjong::Scenes {
         gear.tiltDeg               = -3.0f;
         UI::Motion::Idle(registry, m_settingsButton.soft.body, gear, seed++);
         UI::Motion::PopIn(registry, m_settingsButton.soft.body, delay);
+        // アルバム。受け取れるお礼があれば、数を付ける
+        m_album = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "アルバム", hlslpp::float2(134, 660), hlslpp::float2(180, 60), UI::Theme::Sakura(), entt::null, 20, 0.62f);
+        gear.tiltDeg = 3.0f;
+        UI::Motion::Idle(registry, m_album.soft.body, gear, seed++);
+        UI::Motion::PopIn(registry, m_album.soft.body, delay);
+        m_challenge  = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "挑戦状", hlslpp::float2(146, 582), hlslpp::float2(170, 60), UI::Theme::Mint(), entt::null, 20, 0.62f);
+        gear.tiltDeg = -2.0f;
+        UI::Motion::Idle(registry, m_challenge.soft.body, gear, seed++);
+        UI::Motion::PopIn(registry, m_challenge.soft.body, delay);
+        const int waiting = Game::CountClaimable({Game::Records::Load(), Game::Clubhouse::Load(), Game::FriendshipBook::Load()});
+        if(waiting > 0) {
+            const UI::Soft badge = UI::MakeSoft(m_scene, UI::Skin::Circle, hlslpp::float2(82, -24), hlslpp::float2(44, 47), UI::Theme::Ichigo(), m_album.soft.body, 24);
+            UI::MakeLabel(m_scene, std::to_string(waiting), hlslpp::float2(0, -2), hlslpp::float2(44, 44), 0.52f, badge.body, 27);
+            UI::Motion::Idle(registry, badge.body, UI::Motion::Floaty(), seed++);
+        }
         m_settingsPanel.Initialize(m_scene, &m_sounds);
         if(m_openSettingsAtStart) {
             m_settingsPanel.Open(m_user);
@@ -190,6 +208,16 @@ namespace Mahjong::Scenes {
         if(play) {
             m_sounds.Play(View::Sfx::Button, 0.6f);
             api.ChangeScene(std::make_unique<SelectScene>());
+            return;
+        }
+        if(UI::Clicked(m_scene, m_album.soft.body)) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            api.ChangeScene(std::make_unique<AlbumScene>());
+            return;
+        }
+        if(UI::Clicked(m_scene, m_challenge.soft.body)) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            api.ChangeScene(std::make_unique<ChallengeScene>());
             return;
         }
         if(UI::Clicked(m_scene, m_club.soft.body)) {

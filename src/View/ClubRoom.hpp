@@ -33,6 +33,8 @@ namespace Mahjong::View {
         static hlslpp::float3 KeepsakeMark();
 
     private:
+        //! 壁紙・床の地の色を変える
+        void PaintRoom(Game::Spot spot, const std::string& id);
         //! 壁の真ん中の、役満の記念品の棚
         void BuildKeepsakes(const Game::Clubhouse& club);
 
@@ -45,5 +47,7 @@ namespace Mahjong::View {
 
         Tsukino::ECS::Scene*                m_scene = nullptr;
         std::array<Place, Game::kSpotCount> m_places;
+        Tsukino::ECS::Entity                m_wall{entt::null};
+        Tsukino::ECS::Entity                m_floor{entt::null};
     };
 }    // namespace Mahjong::View

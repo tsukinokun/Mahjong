@@ -25,6 +25,6 @@ namespace Mahjong::Character {
         std::vector<StoryLine> lines;
     };
 
-    //! その子のおはなし（1話目から順に4話）
+    //! その子のおはなし（1話目から順に6話）
     const std::vector<Episode>& EpisodesOf(const std::string& characterId);
 }    // namespace Mahjong::Character

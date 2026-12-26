@@ -22,7 +22,7 @@ namespace Mahjong {
         : m_rules(rules)
         , m_seed(seed) {
         for(int seat = 0; seat < rules.playerCount; ++seat) {
-            m_scores[seat] = rules.startingPoints;
+            m_scores[seat] = rules.startingPoints + rules.startingBonus[seat];
         }
     }
 

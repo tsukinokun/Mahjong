@@ -29,6 +29,9 @@ namespace Mahjong::View {
         constexpr float         kTellDelay = 0.45f;    // 打牌からくせが始まるまで
         constexpr std::uint32_t kInk      = 0x4A302C;
         constexpr std::uint32_t kCheek    = 0xF79AA8;
+        constexpr std::uint32_t kSock     = 0x7A5240;    // きつねの手先と耳の先
+        constexpr std::uint32_t kPanda    = 0x6A585E;    // パンダの黒いところ（目が沈まないよう、真っ黒にしない）
+        constexpr std::uint32_t kQuill    = 0x9C7864;    // はりねずみの針
         const quaternion        kIdentity = quaternion(0, 0, 0, 1);
 
         float Smooth(float t) {
@@ -81,7 +84,12 @@ namespace Mahjong::View {
         m_root  = MakeJoint(entt::null);
 
         const bool          sheep = info.species == Species::Sheep;
-        const std::uint32_t coat  = sheep ? info.light : info.fur;    // ひつじの体は毛の色、顔と手は肌の色
+        const bool          frog     = info.species == Species::Frog;
+        const bool          panda    = info.species == Species::Panda;
+        const bool          fox      = info.species == Species::Fox;
+        const bool          hedgehog = info.species == Species::Hedgehog;
+        // ひつじの体は毛の色、はりねずみの体は針の色。顔と手は肌の色
+        const std::uint32_t coat = sheep ? info.light : hedgehog ? kQuill : info.fur;
 
         // 椅子（丸いクッションと脚）
         MakeBall(m_root, float3(0, -0.15f, 0), float3(0.32f, 0.10f, 0.30f), accent);
@@ -98,16 +106,26 @@ namespace Mahjong::View {
         m_head = MakeJoint(m_torso);
         const bool   penguin = info.species == Species::Penguin;
         const bool   bird    = info.species == Species::Bird || penguin;    // くちばしと羽のある子
-        const float3 headSize(info.species == Species::Bear ? 0.255f : 0.24f, 0.21f, 0.22f);
-        MakeBall(m_head, float3(0, 0.07f, 0), headSize, info.fur);
+        const float3 headSize(frog ? 0.268f : panda ? 0.262f : info.species == Species::Bear ? 0.255f : 0.24f, frog ? 0.185f : 0.21f, 0.22f);
+        MakeBall(m_head, float3(0, frog ? 0.062f : 0.07f, 0), headSize, info.fur);
+        // 目の場所。かえるは頭の上に飛びだしている
+        const float eyeX = frog ? 0.064f : 0.052f, eyeY0 = frog ? 0.156f : 0.078f, eyeZ = frog ? 0.050f : penguin ? 0.107f : panda ? 0.104f : 0.098f;
         for(int i = 0; i < 2; ++i) {
             const float s = i == 0 ? -1.0f : 1.0f;
             if(penguin) {    // 顔の白いところ
                 MakeBall(m_head, float3(s * 0.043f, 0.066f, 0.046f), float3(0.106f, 0.132f, 0.128f), info.light);
             }
-            m_eyes[i]     = MakeBall(m_head, float3(s * 0.052f, 0.078f, penguin ? 0.107f : 0.098f), float3(0.027f, 0.035f, 0.018f), kInk);
-            m_glints[i]   = MakeBall(m_head, float3(s * 0.052f + 0.005f, 0.087f, penguin ? 0.116f : 0.107f), float3(0.010f, 0.011f, 0.006f), 0xFFFFFF);
-            MakeBall(m_head, float3(s * 0.078f, 0.046f, penguin ? 0.086f : 0.078f), float3(0.036f, 0.022f, 0.016f), kCheek);
+            if(frog) {
+                MakeBall(m_head, float3(s * eyeX, 0.148f, 0.010f), float3(0.092f, 0.092f, 0.088f), info.fur);
+            } else if(panda) {
+                const Part patch = MakeBall(m_head, float3(s * 0.057f, 0.073f, 0.078f), float3(0.062f, 0.080f, 0.046f), kPanda);
+                Set(patch.entity, patch.position, quaternion::rotation_z(s * 0.45f), patch.scale);
+            } else if(fox) {    // 白いほお
+                MakeBall(m_head, float3(s * 0.066f, 0.036f, 0.046f), float3(0.110f, 0.092f, 0.100f), info.light);
+            }
+            m_eyes[i]     = MakeBall(m_head, float3(s * eyeX, eyeY0, eyeZ), float3(0.027f, 0.035f, 0.018f), kInk);
+            m_glints[i]   = MakeBall(m_head, float3(s * eyeX + 0.005f, eyeY0 + 0.009f, eyeZ + 0.009f), float3(0.010f, 0.011f, 0.006f), 0xFFFFFF);
+            MakeBall(m_head, float3(s * (frog ? 0.092f : 0.078f), 0.046f, penguin ? 0.086f : fox ? 0.090f : 0.078f), float3(0.036f, 0.022f, 0.016f), kCheek);
         }
         if(bird) {
             MakeBall(m_head, float3(0, 0.058f, 0.112f), float3(0.034f, 0.022f, 0.036f), 0xF2A33C);
@@ -116,10 +134,15 @@ namespace Mahjong::View {
                 MakeBall(m_head, float3(-0.055f, 0.130f, -0.005f), float3(0.050f, 0.070f, 0.130f), 0x8A7A78);
                 MakeBall(m_head, float3(0.055f, 0.130f, -0.005f), float3(0.050f, 0.070f, 0.130f), 0x8A7A78);
             }
+        } else if(frog) {    // 横に広い口と、小さな鼻の穴
+            m_mouth = MakeBall(m_head, float3(0, 0.050f, 0.104f), float3(0.066f, 0.006f, 0.014f), kInk);
+            MakeBall(m_head, float3(-0.012f, 0.078f, 0.107f), float3(0.006f, 0.006f, 0.005f), 0x5C9A50);
+            MakeBall(m_head, float3(0.012f, 0.078f, 0.107f), float3(0.006f, 0.006f, 0.005f), 0x5C9A50);
         } else {
-            MakeBall(m_head, float3(0, 0.044f, 0.092f), float3(0.076f, 0.052f, 0.044f), info.light);
-            MakeBall(m_head, float3(0, 0.058f, 0.115f), float3(0.020f, 0.013f, 0.010f), info.species == Species::Rabbit ? kCheek : kInk);
-            m_mouth = MakeBall(m_head, float3(0, 0.038f, 0.1125f), float3(0.018f, 0.005f, 0.008f), kInk);
+            const float snout = fox ? 0.016f : hedgehog ? 0.012f : 0.0f;    // 鼻先のとがった子
+            MakeBall(m_head, float3(0, 0.044f, 0.092f + snout * 0.5f), float3(0.076f - snout, 0.052f, 0.044f + snout), info.light);
+            MakeBall(m_head, float3(0, 0.058f, 0.115f + snout), float3(hedgehog ? 0.026f : 0.020f, hedgehog ? 0.020f : 0.013f, hedgehog ? 0.016f : 0.010f), info.species == Species::Rabbit ? kCheek : kInk);
+            m_mouth = MakeBall(m_head, float3(0, 0.038f, 0.1125f + snout * 0.8f), float3(0.018f, 0.005f, 0.008f), kInk);
         }
 
         if(sheep) {
@@ -158,6 +181,24 @@ namespace Mahjong::View {
                     MakeBall(m_ears[i], float3(0, 0.036f, 0), float3(0.042f, 0.090f, 0.026f), info.fur);
                     MakeBall(m_ears[i], float3(0, 0.038f, 0.008f), float3(0.024f, 0.060f, 0.016f), kCheek);
                     break;
+                case Species::Panda: MakeBall(m_ears[i], float3(0, 0.012f, 0), float3(0.080f, 0.078f, 0.044f), kPanda); break;
+                case Species::Fox: {
+                    // ねこより縦に長い三角の耳。先は濃い色
+                    const auto tall = MakeJoint(m_ears[i]);
+                    Set(tall, float3(0, 0, 0), kIdentity, float3(0.92f, 1.45f, 1.0f));
+                    const Part parts[] = {MakeBall(tall, float3(0, 0, 0), float3(0.076f, 0.076f, 0.030f), info.fur, true),
+                                          MakeBall(tall, float3(0, 0.002f, 0.010f), float3(0.044f, 0.044f, 0.016f), info.light, true),
+                                          MakeBall(tall, float3(0, 0.037f, 0.001f), float3(0.030f, 0.030f, 0.034f), kSock, true)};
+                    for(const Part& part : parts) {
+                        Set(part.entity, part.position, quaternion::rotation_z(kPi * 0.25f), part.scale);
+                    }
+                    break;
+                }
+                case Species::Hedgehog:
+                    MakeBall(m_ears[i], float3(0, 0.006f, 0), float3(0.050f, 0.050f, 0.030f), info.fur);
+                    MakeBall(m_ears[i], float3(0, 0.006f, 0.010f), float3(0.028f, 0.028f, 0.016f), kCheek);
+                    break;
+                case Species::Frog: break;    // 耳は無い
                 case Species::Penguin:
                 case Species::Bird: MakeBall(m_ears[i], float3(0, 0.022f, 0), float3(0.016f, 0.050f, 0.016f), info.fur); break;
             }
@@ -166,14 +207,75 @@ namespace Mahjong::View {
         // 手（鳥は羽）
         const std::uint32_t wing = penguin ? info.fur : 0x8A7A78;
         for(int i = 0; i < 2; ++i) {
-            m_paws[i] = MakeBall(m_root, float3(0, 0, 0), bird ? float3(0.050f, 0.034f, 0.060f) : float3(0.056f, 0.046f, 0.056f), bird ? wing : info.fur);
-            m_arms[i] = MakeBall(m_root, float3(0, 0, 0), float3(0.046f, 0.046f, 0.1f), bird ? wing : coat);
+            m_paws[i] = MakeBall(m_root, float3(0, 0, 0), bird ? float3(0.050f, 0.034f, 0.060f) : float3(0.056f, 0.046f, 0.056f), bird ? wing : panda ? kPanda : fox ? kSock : info.fur);
+            m_arms[i] = MakeBall(m_root, float3(0, 0, 0), float3(0.046f, 0.046f, 0.1f), bird ? wing : panda ? kPanda : coat);
         }
+        MakeSpecial(info);
         PutAway();
         Update(0.0f);
     }
 
+    void Mascot::MakeSpecial(const Character::CharacterInfo& info) {
+        using Character::Species;
+        if(info.species == Species::Fox) {    // 肩の横から立ちあがる、大きなしっぽ
+            m_special = MakeJoint(m_torso);
+            MakeBall(m_special, float3(0.030f, 0.030f, 0), float3(0.075f, 0.100f, 0.075f), info.fur);
+            MakeBall(m_special, float3(0.058f, 0.120f, 0), float3(0.115f, 0.160f, 0.100f), info.fur);
+            MakeBall(m_special, float3(0.066f, 0.205f, 0), float3(0.088f, 0.105f, 0.082f), info.light);
+        } else if(info.species == Species::Panda) {    // 肩まわりの黒い毛
+            MakeBall(m_torso, float3(0, 0.050f, -0.006f), float3(0.226f, 0.120f, 0.206f), kPanda);
+        } else if(info.species == Species::Frog) {
+            m_special = MakeJoint(m_head);
+            // のどと、両ほおの袋。ふだんは頭の中に隠れていて、ふくらむと横からも見える
+            MakeBall(m_special, float3(0, -0.026f, 0.024f), float3(0.120f, 0.092f, 0.086f), info.light);
+            MakeBall(m_special, float3(-0.088f, -0.004f, 0.012f), float3(0.100f, 0.096f, 0.096f), info.light);
+            MakeBall(m_special, float3(0.088f, -0.004f, 0.012f), float3(0.100f, 0.096f, 0.096f), info.light);
+        } else if(info.species == Species::Hedgehog) {
+            m_special = MakeJoint(m_head);    // 頭の真ん中を中心に、ふくらむ
+            MakeBall(m_special, float3(0, 0.012f, -0.026f), float3(0.256f, 0.222f, 0.200f), kQuill);
+            MakeBall(m_special, float3(0, 0.074f, 0.022f), float3(0.170f, 0.066f, 0.120f), kQuill);    // おでこの上
+            for(int row = 0; row < 2; ++row) {
+                const int count = 9 - row;
+                for(int i = 0; i < count; ++i) {    // 頭のまわりに放射状に並ぶ針
+                    const float angle = (static_cast<float>(i) / static_cast<float>(count - 1) - 0.5f) * 3.9f;
+                    const float rx = row == 0 ? 0.122f : 0.104f, ry = row == 0 ? 0.110f : 0.096f;
+                    const Part  spine = MakeBall(m_special, float3(std::sin(angle) * rx, 0.012f + std::cos(angle) * ry, row == 0 ? -0.012f : -0.062f), float3(0.036f, 0.088f, 0.036f),
+                                                 row == 0 ? kQuill : 0xB8937C);
+                    Set(spine.entity, spine.position, quaternion::rotation_z(-angle), spine.scale);
+                }
+            }
+        }
+    }
+
+    void Mascot::MoveSpecial(float t, float amount) {
+        using Character::Species;
+        using Character::TellKind;
+        if(m_special == entt::null) {
+            return;
+        }
+        const float tell = m_tellLength > 0.0f ? Smooth(m_tellTime / 0.2f) * Smooth((m_tellLength - m_tellTime) / 0.3f) : 0.0f;
+        if(m_species == Species::Fox) {
+            const float strong = m_tell == TellKind::TailSway ? tell : 0.0f;
+            const float sway   = std::sin(t * 1.5f) * 0.09f * amount + std::sin(m_tellTime * 7.0f) * 0.55f * strong + m_droop * -0.55f;
+            // 横の席では、前後にも揺らさないとカメラから見えない
+            const float swing = std::sin(m_tellTime * 7.0f + 0.6f) * 0.38f * strong;
+            Set(m_special, float3(m_tailSide * 0.070f, -0.050f, -0.085f),
+                Compose(quaternion::rotation_x(-0.10f + swing), Compose(quaternion::rotation_z(m_tailSide * (-0.18f + sway)), quaternion::rotation_y(m_tailSide < 0.0f ? kPi : 0.0f))),
+                float3(1, 1, 1));
+        } else if(m_species == Species::Frog) {
+            const float strong = m_tell == TellKind::ThroatPuff ? tell : 0.0f;
+            const float puff   = 0.62f + std::sin(t * 2.6f) * 0.03f * amount + (0.62f + 0.18f * std::sin(m_tellTime * 8.0f)) * strong;
+            Set(m_special, float3(0, 0.030f, 0.040f), kIdentity, float3(puff, puff, puff));
+        } else if(m_species == Species::Hedgehog) {
+            const float strong = m_tell == TellKind::QuillRaise ? tell : 0.0f;
+            const float excite = m_mood == Mood::Excited || m_mood == Mood::Surprised ? 0.10f : 0.0f;
+            const float size   = 1.0f + std::sin(t * 2.1f) * 0.010f * amount + (0.24f + 0.035f * std::sin(m_tellTime * 38.0f)) * strong + excite - m_droop * 0.05f;
+            Set(m_special, float3(0, 0.075f, 0), kIdentity, float3(size, size, 1.0f + (size - 1.0f) * 0.4f));
+        }
+    }
+
     void Mascot::SitAt(int seat) {
+        m_tailSide = seat == 1 ? -1.0f : 1.0f;    // しっぽは、カメラに近いほうへ出す
         m_seat = seat;
         const float yaw = -kPi * 0.5f * static_cast<float>(seat);
         PlaceAt(Rotate(quaternion::rotation_y(yaw), float3(0, 0, kSeatZ)) + float3(0, Dim::TableTop, 0), yaw);
@@ -271,6 +373,8 @@ namespace Mahjong::View {
             m_talk -= deltaTime;
             open = std::max(open * 0.4f, std::abs(std::sin(m_time * 11.0f)) * 1.1f);
         }
+        const float cheek = showing(TellKind::CheekPaw);
+        tilt += 0.17f * cheek;
         hop *= 0.4f + 0.6f * amount;
         hop += std::abs(std::sin(m_tellTime * 8.0f)) * 0.022f * bounce;
         pitch += -0.22f * away;
@@ -335,7 +439,13 @@ namespace Mahjong::View {
             const float s = i == 0 ? -1.0f : 1.0f;
             float3      root(s * 0.045f, 0.155f, 0.0f);
             float       spread = 0.12f, fall = 1.1f;
-            if(m_species == Character::Species::Cat) {
+            if(m_species == Character::Species::Fox) {
+                root = float3(s * 0.072f, 0.146f, 0.0f), spread = 0.22f, fall = 0.45f;
+            } else if(m_species == Character::Species::Panda) {
+                root = float3(s * 0.090f, 0.146f, 0.0f), spread = 0.30f, fall = 0.25f;
+            } else if(m_species == Character::Species::Hedgehog) {
+                root = float3(s * 0.082f, 0.146f, 0.052f), spread = 0.40f, fall = 0.5f;
+            } else if(m_species == Character::Species::Cat) {
                 root = float3(s * 0.070f, 0.148f, 0.0f), spread = 0.25f, fall = 0.35f;
             } else if(m_species == Character::Species::Bear) {
                 root = float3(s * 0.088f, 0.145f, 0.0f), spread = 0.30f, fall = 0.25f;
@@ -352,12 +462,17 @@ namespace Mahjong::View {
             Set(m_ears[i], root, quaternion::rotation_z(-s * (spread + m_droop * fall + flick + twitch + fold)), float3(1, 1, 1));
         }
 
+        MoveSpecial(t, amount);
+
         // 手：ふだんは卓の縁に置き、うれしいと上げる
         for(int i = 0; i < 2; ++i) {
             const float  s = i == 0 ? -1.0f : 1.0f;
             const float3 rest(s * 0.095f, 0.035f + std::max(0.0f, std::sin(t * 1.1f + s)) * 0.004f * amount, 0.135f);
             const float3 up(s * 0.165f, 0.190f + hop, 0.055f);
             float3       paw = Mix(rest, up, m_raise);
+            if(i == 0 && cheek > 0.0f) {    // くせ：左手をほおに当てて考える
+                paw = Mix(paw, float3(-0.104f, 0.128f + std::sin(m_tellTime * 6.0f) * 0.006f, 0.112f), cheek);
+            }
             if(i == 1 && reach > 0.0f) {
                 const float3 river(0.02f, 0.060f + std::sin(reach * kPi) * 0.05f, 0.40f);
                 paw = Mix(paw, river, reach);

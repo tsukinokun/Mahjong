@@ -34,8 +34,10 @@ namespace Mahjong::Scenes {
         constexpr float kStageY     = 0.72f;
         constexpr float kPlayerX    = -0.50f;
         constexpr float kRivalX[3]  = {-0.42f, 0.0f, 0.42f};
-        constexpr float kCardY      = 628.0f;
-        const float2    kCardSize(132.0f, 140.0f);
+        constexpr int   kCardColumns = 5;
+        const float2    kCardSize(232.0f, 78.0f);
+        const float2    kCardStep(244.0f, 82.0f);
+        constexpr float kCardTop    = 582.0f;    // 1段目の真ん中
         const float2    kProfileSize(610.0f, 410.0f);
         const float2    kSlotPos[3] = {float2(312, 492), float2(640, 492), float2(968, 492)};
 
@@ -52,8 +54,21 @@ namespace Mahjong::Scenes {
         m_sounds.Load(m_scene);
         m_user   = Game::LoadSettings();
         m_book   = Game::FriendshipBook::Load();
-        m_player = m_storyCharacter >= 0 ? m_storyCharacter : m_user.cast[0];
+        {
+            auto                 records = Game::Records::Load();
+            const auto           club    = Game::Clubhouse::Load();
+            records.Adopt(club.Keepsakes());
+            const Game::Progress progress{records, club, m_book};
+            m_away = Game::AwayCharacters(progress);
+            for(const auto& arrival : Game::AllArrivals()) {
+                m_arrivalNow[arrival.id] = arrival.value(progress);
+            }
+        }
+        m_player = m_storyCharacter >= 0 ? m_storyCharacter : IsAway(m_user.cast[0]) ? 0 : m_user.cast[0];
         std::copy(m_user.cast.begin() + 1, m_user.cast.end(), m_rivals.begin());
+        for(int& rival : m_rivals) {    // 記録を消したときなど、まだ来ていない子が残っていたら外す
+            rival = IsAway(rival) ? -1 : rival;
+        }
         m_greeting = static_cast<int>(std::time(nullptr) % 3);
 
         BuildStage();
@@ -83,6 +98,10 @@ namespace Mahjong::Scenes {
 
         m_request = UI::MakeRequestCard(m_scene, Game::Clubhouse::Load().CurrentRequest(), float2(1054, 38), true, 20);
 
+        m_toast     = UI::MakeSoft(m_scene, UI::Skin::Pill, float2(640, 516), float2(640, 58), UI::Theme::Hiyoko(), entt::null, 40);
+        m_toastText = UI::MakeLabel(m_scene, "", float2(0, -3), float2(620, 56), 0.58f, m_toast.body, 43);
+        UI::Motion::Hide(registry, m_toast.body);
+
         ShowPlayerStep();
         if(m_storyCharacter >= 0) {    // おはなしを読んで戻ってきた
             ShowStories();
@@ -102,15 +121,21 @@ namespace Mahjong::Scenes {
         auto&     registry = m_scene.GetRegistry();
         const int count    = static_cast<int>(m_characters.size());
         for(int i = 0; i < count; ++i) {
-            const float x    = 640.0f + (static_cast<float>(i) - static_cast<float>(count - 1) * 0.5f) * 152.0f;
-            Card        card;
-            card.button = UI::MakeSoftButton(m_scene, UI::Skin::Panel, m_characters[i].name, float2(x, kCardY + (i % 2 == 0 ? -4.0f : 4.0f)), kCardSize, UI::Theme::Milk(),
-                                             entt::null, 20, 0.5f);
-            UI::SetPosition(m_scene, card.button.label, float2(0, 44));
-            card.face     = UI::MakeDecor(m_scene, "Face_" + m_characters[i].id + "_Calm", float2(0, -16), float2(92, 92), hlslpp::float4(1, 1, 1, 1), card.button.soft.body, 23);
-            card.mark     = UI::MakeSoft(m_scene, UI::Skin::Pill, float2(38, -62), float2(78, 34), UI::Theme::Ichigo(), card.button.soft.body, 24);
-            card.markText = UI::MakeLabel(m_scene, "", float2(0, -1), float2(78, 34), 0.4f, card.mark.body, 27);
-            card.fresh = MakeFreshMark(float2(-44, -58), card.button.soft.body, 24, 4200 + static_cast<std::uint32_t>(i));
+            const bool   away = IsAway(i);
+            const float2 at(640.0f + (static_cast<float>(i % kCardColumns) - static_cast<float>(kCardColumns - 1) * 0.5f) * float(kCardStep.x),
+                            kCardTop + static_cast<float>(i / kCardColumns) * float(kCardStep.y));
+            std::string  name = m_characters[i].name;
+            if(away) {
+                const Game::Arrival& arrival = *Game::FindArrival(m_characters[i].id);
+                name                         = "？？？ " + std::to_string(m_arrivalNow[arrival.id]) + "/" + std::to_string(arrival.target);
+            }
+            Card card;
+            card.button = UI::MakeSoftButton(m_scene, UI::Skin::Pill, name, at, kCardSize, UI::Theme::Milk(), entt::null, 20, away ? 0.5f : 0.6f);
+            UI::SetPosition(m_scene, card.button.label, float2(36, -2));
+            card.face     = UI::MakeDecor(m_scene, "Face_" + m_characters[i].id + "_Calm", float2(-70, -6), float2(76, 76), away ? hlslpp::float4(0.16f, 0.10f, 0.10f, 0.55f) : hlslpp::float4(1, 1, 1, 1), card.button.soft.body, 23);
+            card.mark     = UI::MakeSoft(m_scene, UI::Skin::Pill, float2(76, -32), float2(74, 32), UI::Theme::Ichigo(), card.button.soft.body, 24);
+            card.markText = UI::MakeLabel(m_scene, "", float2(0, -1), float2(74, 32), 0.4f, card.mark.body, 27);
+            card.fresh = MakeFreshMark(float2(-104, -26), card.button.soft.body, 24, 4200 + static_cast<std::uint32_t>(i));
             UI::Motion::PopIn(registry, card.button.soft.body, 0.1f + 0.06f * static_cast<float>(i));
             m_cards.push_back(card);
         }
@@ -178,10 +203,10 @@ namespace Mahjong::Scenes {
         UI::Motion::Idle(registry, ribbon.body, Tilted(UI::Motion::Bouncy(), -2.0f), 4061);
         for(int i = 0; i < Game::kMaxFriendLevel; ++i) {
             StoryRow& row = m_storyRows[i];
-            row.button = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "", float2(i % 2 == 0 ? -5.0f : 5.0f, -94.0f + 78.0f * static_cast<float>(i)), float2(530, 64),
-                                            UI::Theme::Milk(), m_stories.body, 13, 0.6f);
+            row.button = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "", float2(i % 2 == 0 ? -5.0f : 5.0f, -112.0f + 55.0f * static_cast<float>(i)), float2(530, 50),
+                                            UI::Theme::Milk(), m_stories.body, 13, 0.54f);
             UI::Motion::Idle(registry, row.button.soft.body, Tilted(UI::Motion::Gentle(), i % 2 == 0 ? -0.6f : 0.6f), 4062 + static_cast<std::uint32_t>(i));
-            row.fresh = MakeFreshMark(float2(-250, -22), row.button.soft.body, 17, 4070 + static_cast<std::uint32_t>(i));
+            row.fresh = MakeFreshMark(float2(-250, -14), row.button.soft.body, 17, 4070 + static_cast<std::uint32_t>(i));
         }
         UI::SetVisible(m_scene, m_stories.node, false);
     }
@@ -309,7 +334,7 @@ namespace Mahjong::Scenes {
     void SelectScene::PickRandomRivals() {
         std::vector<int> others;
         for(int i = 0; i < static_cast<int>(m_characters.size()); ++i) {
-            if(i != m_player) {
+            if(i != m_player && !IsAway(i)) {
                 others.push_back(i);
             }
         }
@@ -347,16 +372,25 @@ namespace Mahjong::Scenes {
         }
     }
 
+    void SelectScene::TellHint(int index) {
+        const Game::Arrival& arrival = *Game::FindArrival(m_characters[index].id);
+        UI::SetText(m_scene, m_toastText, arrival.hint);
+        UI::Motion::PopIn(m_scene.GetRegistry(), m_toast.body);
+        UI::Motion::PopOut(m_scene.GetRegistry(), m_toast.body, 2.6f);
+        UI::Motion::Wiggle(m_scene.GetRegistry(), m_cards[index].button.soft.body, 5.0f);
+        Tsukino::Core::Log::Info("SelectScene: " + arrival.id + " is away (" + std::to_string(m_arrivalNow[arrival.id]) + "/" + std::to_string(arrival.target) + ")");
+    }
+
     void SelectScene::RefreshCards() {
         auto& registry = m_scene.GetRegistry();
         for(int i = 0; i < static_cast<int>(m_cards.size()); ++i) {
             const bool  player = i == m_player;
             const bool  rival  = m_rivalStep && std::find(m_rivals.begin(), m_rivals.end(), i) != m_rivals.end();
             const Card& card   = m_cards[i];
-            const auto  color  = player || rival ? UI::Theme::Hex(m_characters[i].accent) : UI::Theme::Milk();
+            const auto  color  = player || rival ? UI::Theme::Hex(m_characters[i].accent) : IsAway(i) ? UI::Theme::Hex(0xE6DACB) : UI::Theme::Milk();
             UI::SetSoftColor(m_scene, card.button.soft, color);
             UI::SetVisible(m_scene, card.mark.node, player || rival);
-            UI::SetVisible(m_scene, card.fresh.node, !m_rivalStep && m_book.HasNewStory(m_characters[i].id));
+            UI::SetVisible(m_scene, card.fresh.node, !m_rivalStep && !IsAway(i) && m_book.HasNewStory(m_characters[i].id));
             UI::SetText(m_scene, card.markText, player ? "じぶん" : "あいて");
             UI::SetSoftColor(m_scene, card.mark, player ? UI::Theme::Hiyoko() : UI::Theme::Cream());
             UI::Motion::Idle(registry, card.button.soft.body, Tilted(player || rival ? UI::Motion::Bouncy() : UI::Motion::Gentle(), i % 2 == 0 ? -1.5f : 1.5f),
@@ -468,6 +502,10 @@ namespace Mahjong::Scenes {
         }
         for(int i = 0; i < static_cast<int>(m_cards.size()); ++i) {
             if(Press(m_cards[i].button)) {
+                if(IsAway(i)) {
+                    TellHint(i);
+                    return;
+                }
                 if(m_rivalStep) {
                     ToggleRival(i);
                 } else {

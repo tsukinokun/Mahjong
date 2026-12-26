@@ -2,16 +2,15 @@
 //! @file    Story.cpp
 //! @brief   キャラクターごとのおはなしの中身
 //-------------------------------------------------------------
-#include "Character/Story.hpp"
+#include "Character/StoryParts.hpp"
 
 #include <map>
 
 namespace Mahjong::Character {
     namespace {
-        // 短く書くための形。N = 地の文、S = その子、G = いっしょに出る子
-        StoryLine N(const char* text) { return {Speaker::Narration, Feeling::Calm, text}; }
-        StoryLine S(Feeling feeling, const char* text) { return {Speaker::Self, feeling, text}; }
-        StoryLine G(Feeling feeling, const char* text) { return {Speaker::Guest, feeling, text}; }
+        using StoryParts::G;
+        using StoryParts::N;
+        using StoryParts::S;
         using enum Feeling;
 
         std::vector<Episode> Minato() {
@@ -246,11 +245,21 @@ namespace Mahjong::Character {
                 }},
             };
         }
+
+        std::vector<Episode> Join(std::vector<Episode> first, const std::vector<Episode>& rest) {
+            first.insert(first.end(), rest.begin(), rest.end());
+            return first;
+        }
     }    // namespace
 
     const std::vector<Episode>& EpisodesOf(const std::string& characterId) {
+        namespace Sequels   = StoryParts::Sequels;
+        namespace Newcomers = StoryParts::Newcomers;
         static const std::map<std::string, std::vector<Episode>> kStories = {
-            {"Minato", Minato()}, {"Shion", Shion()}, {"Haru", Haru()}, {"Tsumugi", Tsumugi()}, {"Luka", Luka()}, {"Moko", Moko()},
+            {"Minato", Join(Minato(), Sequels::Minato())},    {"Shion", Join(Shion(), Sequels::Shion())}, {"Haru", Join(Haru(), Sequels::Haru())},
+            {"Tsumugi", Join(Tsumugi(), Sequels::Tsumugi())}, {"Luka", Join(Luka(), Sequels::Luka())},    {"Moko", Join(Moko(), Sequels::Moko())},
+            {"Kohaku", Newcomers::Kohaku()},                  {"Rin", Newcomers::Rin()},                  {"Ame", Newcomers::Ame()},
+            {"Togemaru", Newcomers::Togemaru()},
         };
         return kStories.at(characterId);
     }

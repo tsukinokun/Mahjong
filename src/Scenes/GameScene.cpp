@@ -4,8 +4,11 @@
 //-------------------------------------------------------------
 #include "Scenes/GameScene.hpp"
 
+#include "Game/Arrivals.hpp"
 #include "Game/Clubhouse.hpp"
 #include "Game/Friendship.hpp"
+#include "Game/Records.hpp"
+#include "Scenes/ChallengeScene.hpp"
 #include "Scenes/TitleScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
@@ -17,9 +20,20 @@
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 #include <Tsukino/Renderer/Renderer.hpp>
 
+#include <algorithm>
+
 using namespace Tsukino::EngineIntegration;
 
 namespace Mahjong::Scenes {
+    namespace {
+        //! 保存した記録から見て、まだ来ていない子
+        std::set<std::string> LoadAway(const Game::Clubhouse& club) {
+            auto records = Game::Records::Load();
+            records.Adopt(club.Keepsakes());
+            return Game::AwayCharacters({records, club, Game::FriendshipBook::Load()});
+        }
+    }    // namespace
+
     void GameScene::BuildRoom() {
         // 自家（席0）の目線。向かいと左右のキャラの頭まで入るように引く
         m_camera = AddCamera(m_scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
@@ -35,7 +49,8 @@ namespace Mahjong::Scenes {
         AddDefaultSystems(m_scene);
         AddDefaultUISystems(m_scene);
         AddUICamera(m_scene, hlslpp::float2(1280, 720));
-        m_rules = m_settings.rules;
+        m_rules     = m_settings.rules;
+        m_challenge = Game::FindChallenge(m_settings.challenge);
         BuildRoom();
 
         m_presenter.Initialize(m_scene, m_rules.playerCount, m_settings.humanSeat);
@@ -49,6 +64,11 @@ namespace Mahjong::Scenes {
         }
         m_driver = std::make_unique<Game::MatchDriver>(m_rules, m_settings.seed, m_settings.humanSeat, profiles, m_presenter);
         m_driver->SetSpeed(m_settings.speed);
+        std::array<int, Game::kThemeCount> themes{};
+        for(int i = 0; i < Game::kThemeCount; ++i) {
+            themes[i] = m_club.ThemeCount(static_cast<Game::Theme>(i));
+        }
+        m_driver->SetRoom(themes);
         std::vector<std::string> names;
         for(int seat = 0; seat < m_rules.playerCount; ++seat) {
             names.push_back(m_driver->PlayerName(seat));
@@ -62,7 +82,11 @@ namespace Mahjong::Scenes {
             }
             m_presenter.EnableTells(m_settings.seed, relaxed, m_settings.testTells);
         }
-        if(m_settings.humanSeat >= 0) {
+        if(m_challenge != nullptr) {
+            m_request       = UI::MakeChallengeCard(m_scene, *m_challenge, hlslpp::float2(1066, 36), 20);
+            m_challengeText = UI::ChallengeProgress(*m_challenge, m_driver->Tally());
+            m_presenter.Result().SetExitLabel("けいじばんへ");
+        } else if(m_settings.humanSeat >= 0) {
             m_request = UI::MakeRequestCard(m_scene, m_club.CurrentRequest(), hlslpp::float2(1114, 36), false, 20);
         }
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
@@ -79,6 +103,10 @@ namespace Mahjong::Scenes {
         if(m_presenter.Result().ButtonClicked()) {
             m_presenter.Sounds().Play(View::Sfx::Button, 0.6f);
             if(m_driver->IsFinished()) {
+                if(m_challenge != nullptr) {
+                    api.ChangeScene(std::make_unique<ChallengeScene>(m_settings.cast[1], m_settings.cast[0]));
+                    return;
+                }
                 api.ChangeScene(std::make_unique<TitleScene>());
                 return;
             }
@@ -106,6 +134,7 @@ namespace Mahjong::Scenes {
         if(m_settings.humanSeat < 0 || !m_settings.keepBond) {
             return;
         }
+        m_awayBefore     = LoadAway(m_club);
         const auto& all  = Character::AllCharacters();
         const auto& self = all.at(m_settings.cast[m_settings.humanSeat]);
         auto        book = Game::FriendshipBook::Load();
@@ -130,21 +159,73 @@ namespace Mahjong::Scenes {
         if(m_settings.humanSeat < 0 || !m_settings.keepBond) {
             return;
         }
-        const Game::Request&    request = m_club.CurrentRequest();
-        const Game::MatchReward reward  = m_club.Receive(m_driver->Tally(), m_settings.seed);
+        auto                 records = Game::Records::Load();
+        const Game::Request& request = m_club.CurrentRequest();
+        Game::MatchReward    reward  = m_challenge != nullptr ? m_club.ReceiveChallenge(m_driver->Tally()) : m_club.Receive(m_driver->Tally(), m_settings.seed, m_awayBefore);
+        records.Add(m_driver->Tally(), reward.requestMet);
+        if(m_challenge != nullptr) {
+            SettleChallenge(records, reward);
+        }
         if(!m_club.Save()) {
             Tsukino::Core::Log::Warn("GameScene: could not save the clubhouse");
         }
+        if(!records.Save()) {
+            Tsukino::Core::Log::Warn("GameScene: could not save the records");
+        }
+        Tsukino::Core::Log::Info("Records: match " + std::to_string(records.matches) + ", wins " + std::to_string(records.wins) + ", yaku " + std::to_string(records.FoundYaku()));
         std::string text = "Souvenir:";
         for(int i = 0; i < Game::kMaterialCount; ++i) {
             text += std::string(" ") + Game::MaterialId(static_cast<Game::Material>(i)) + "+" + std::to_string(reward.materials[i]);
         }
         Tsukino::Core::Log::Info(text + " / request " + request.id + (reward.requestMet ? " met" : " not met") + ", next " + m_club.CurrentRequest().id);
         m_presenter.Result().ShowSouvenir(reward.materials, "この半荘のおみやげ");
-        m_presenter.Result().ShowRequest(request, reward.requestMet);
+        if(m_challenge == nullptr) {
+            m_presenter.Result().ShowRequest(request, reward.requestMet);
+        }
+
+        // 図鑑や仲良し度の条件が、この半荘で満たされた
+        const auto away = LoadAway(m_club);
+        std::string who;
+        for(const auto& c : Character::AllCharacters()) {
+            if(m_awayBefore.contains(c.id) && !away.contains(c.id)) {
+                who += (who.empty() ? "" : "と") + c.name;
+                Tsukino::Core::Log::Info("Arrival: " + c.id);
+            }
+        }
+        if(!who.empty()) {
+            m_presenter.Result().ShowNews(who + "が、もふもふ荘にやって来た！");
+        }
+    }
+
+    void GameScene::SettleChallenge(Game::Records& records, Game::MatchReward& reward) {
+        const auto  result = Game::SettleChallenge(*m_challenge, m_driver->Tally(), records, m_club);
+        std::string text   = "「" + m_challenge->title + "」　";
+        if(result.first) {
+            reward.materials[static_cast<int>(m_challenge->reward)] += m_challenge->RewardCount();
+            const Game::Furniture* prize = Game::FindFurniture(m_challenge->prize);
+            text += prize != nullptr ? "達成！ " + prize->name + "をもらった！" : "達成！ お礼をもらったよ！";
+        } else {
+            text += result.met ? "また達成！ さすがだね" : "ざんねん、また挑戦してね";
+        }
+        m_presenter.Result().ShowChallenge(text, result.met);
+        Tsukino::Core::Log::Info("Challenge: " + m_challenge->id + (result.met ? result.first ? " cleared" : " cleared again" : " failed"));
     }
 
     void GameScene::RefreshRequest() {
+        if(m_challenge != nullptr) {
+            const Game::MatchTally& tally  = m_driver->Tally();
+            const bool              met    = m_challenge->IsMet(tally);
+            const bool              failed = m_challenge->failed && m_challenge->failed(tally);
+            const std::string       text   = met ? "挑戦状　たっせい！" : UI::ChallengeProgress(*m_challenge, tally);
+            if(text != m_challengeText || (failed && !m_requestMet)) {
+                m_requestMet    = failed;    // 失敗の色は1度だけ付ける
+                m_challengeText = text;
+                UI::SetText(m_scene, m_request.goal, text);
+                UI::SetSoftColor(m_scene, m_request.soft, met ? UI::Theme::Mint() : failed ? UI::Theme::Hex(0xD9CDBF) : UI::Theme::Cream());
+                UI::Motion::Bump(m_scene.GetRegistry(), m_request.soft.body, 0.2f);
+            }
+            return;
+        }
         // 終局の後は、もう次のお願いに替わっている
         if(m_settings.humanSeat < 0 || m_requestMet || m_driver->IsFinished() || !m_club.CurrentRequest().met(m_driver->Tally())) {
             return;

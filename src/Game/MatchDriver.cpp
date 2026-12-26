@@ -16,6 +16,7 @@ namespace Mahjong::Game {
         : m_match(rules, seed)
         , m_humanSeat(humanSeat)
         , m_presenter(presenter) {
+        m_tally.SetStart(rules.startingBonus);
         for(int seat = 0; seat < rules.playerCount; ++seat) {
             // 人の席の CPU は、おまかせ（SuggestForHuman）のときだけ使う
             m_cpus.emplace_back(profiles.at(seat), seed * 131 + static_cast<std::uint64_t>(seat));
@@ -99,7 +100,7 @@ namespace Mahjong::Game {
                 }
                 Round& round = m_match.CurrentRound();
                 if(round.IsFinished()) {
-                    m_tally.AddRound(round.Result(), m_humanSeat);
+                    m_tally.AddRound(round.Result(), m_humanSeat, m_humanSeat >= 0 && round.Player(m_humanSeat).riichi);
                     m_wait      = m_presenter.PresentRoundEnd(m_match, round) / m_speed;
                     m_state     = State::RoundEnd;
                     m_confirmed = false;
@@ -143,8 +144,9 @@ namespace Mahjong::Game {
                 m_match.FinishRound();
                 if(m_match.IsFinished()) {
                     for(const Standing& s : m_match.Standings()) {
+                        m_tally.SetFinalRank(s.seat, s.rank);
                         if(s.seat == m_humanSeat) {
-                            m_tally.Finish(s.rank);
+                            m_tally.Finish(s.rank, s.points);
                         }
                     }
                     m_presenter.PresentMatchEnd(m_match);

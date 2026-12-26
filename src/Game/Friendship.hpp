@@ -9,7 +9,7 @@
 #include <string>
 
 namespace Mahjong::Game {
-    inline constexpr int kMaxFriendLevel = 4;    //!< おはなしの数と同じ（レベル n で n 話目がひらく）
+    inline constexpr int kMaxFriendLevel = 6;    //!< おはなしの数と同じ（レベル n で n 話目がひらく）
 
     //! 仲良し度 → レベル（1〜kMaxFriendLevel）
     int FriendLevel(int points);

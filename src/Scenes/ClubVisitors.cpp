@@ -29,7 +29,8 @@ namespace Mahjong::Scenes {
                                                float3(0.37f, 0.43f, 1.02f), float3(-0.86f, 0.20f, 0.42f), float3(0.86f, 0.20f, 0.42f)};
     }    // namespace
 
-    void ClubVisitors::Initialize(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club) {
+    void ClubVisitors::Initialize(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club, const std::set<std::string>& away) {
+        m_away   = away;
         m_random = Tsukino::Core::Math::Random(static_cast<std::uint64_t>(std::time(nullptr)), 31);
         for(const auto& info : Character::AllCharacters()) {
             m_visitors.push_back(std::make_unique<Visitor>());
@@ -38,26 +39,49 @@ namespace Mahjong::Scenes {
         }
         m_leftBubble.Initialize(scene, float2(0, 0), UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(), entt::null, 12, 6300);
         m_rightBubble.Initialize(scene, float2(0, 0), UI::SpeechBubble::Anchor::Right, UI::Theme::Milk(), entt::null, 12, 6301);
+        m_random.Shuffle(m_visitors);    // 来たがる子が居場所より多いときは、部屋に入るたびに顔ぶれが替わる
         std::vector<Visitor*> arrived;
         Settle(club, arrived);
+    }
+
+    void ClubVisitors::SendHome(Visitor& visitor) {
+        visitor.place = -1;
+        visitor.mascot.PutAway();
+        if(m_waiting == &visitor) {
+            m_waiting = nullptr;
+        }
+        Hush();
     }
 
     void ClubVisitors::Settle(const Game::Clubhouse& club, std::vector<Visitor*>& arrived) {
         // 先に帰る子の居場所を空ける
         for(auto& v : m_visitors) {
             if(v->place >= 0 && !club.HasFavoriteOf(v->info->id)) {
-                v->place = -1;
-                v->mascot.PutAway();
-                if(m_waiting == v.get()) {
-                    m_waiting = nullptr;
-                }
-                Hush();
+                SendHome(*v);
             }
         }
         for(auto& v : m_visitors) {
             const auto spots = club.FavoriteSpots(v->info->id);
-            if(spots.empty()) {
+            const bool wanted = v->wants;
+            v->wants          = !spots.empty() && !m_away.contains(v->info->id);
+            if(!v->wants) {
                 continue;
+            }
+            const auto placed = [](const auto& other) { return other->place >= 0; };
+            if(v->place < 0 && std::count_if(m_visitors.begin(), m_visitors.end(), placed) == static_cast<std::ptrdiff_t>(kPlaces.size())) {
+                if(wanted) {
+                    continue;    // 居場所が空くのを待っている
+                }
+                // いま好きな家具を飾ってもらった子に、先にいただれかが場所をゆずる
+                for(auto& other : m_visitors) {
+                    if(other->place >= 0 && std::find(arrived.begin(), arrived.end(), other.get()) == arrived.end()) {
+                        SendHome(*other);
+                        break;
+                    }
+                }
+                if(std::count_if(m_visitors.begin(), m_visitors.end(), placed) == static_cast<std::ptrdiff_t>(kPlaces.size())) {
+                    continue;
+                }
             }
             v->lines = v->info->lines.at(Character::Cue::Relax);
             for(const Game::Spot spot : spots) {
@@ -86,7 +110,8 @@ namespace Mahjong::Scenes {
         }
     }
 
-    void ClubVisitors::Refresh(const Game::Clubhouse& club) {
+    void ClubVisitors::Refresh(const Game::Clubhouse& club, const std::set<std::string>& away) {
+        m_away = away;
         std::vector<Visitor*> arrived;
         Settle(club, arrived);
         for(Visitor* v : arrived) {

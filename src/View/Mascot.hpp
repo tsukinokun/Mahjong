@@ -66,6 +66,9 @@ namespace Mahjong::View {
         Tsukino::ECS::Entity MakeJoint(Tsukino::ECS::Entity parent);
         Part MakeBall(Tsukino::ECS::Entity parent, const hlslpp::float3& position, const hlslpp::float3& size, std::uint32_t color, bool cube = false);
         void Set(Tsukino::ECS::Entity entity, const hlslpp::float3& position, const hlslpp::quaternion& rotation, const hlslpp::float3& scale);
+        //! あとから来た子だけの形（しっぽ・のど・針）
+        void MakeSpecial(const Character::CharacterInfo& info);
+        void MoveSpecial(float t, float amount);
         void PlaceArm(int side, const hlslpp::float3& paw, float bodyY);
 
         Tsukino::ECS::Scene* m_scene = nullptr;
@@ -76,6 +79,8 @@ namespace Mahjong::View {
         Tsukino::ECS::Entity m_torso{entt::null};    // 体ごとの上下と傾き
         Tsukino::ECS::Entity m_head{entt::null};
         Tsukino::ECS::Entity m_ears[2]{entt::null, entt::null};
+        float                m_tailSide = 1.0f;    // しっぽを出す側（1 = その子の右、-1 = 左）
+        Tsukino::ECS::Entity m_special{entt::null};    // しっぽ（きつね）・のど（かえる）・針（はりねずみ）
         Part                 m_body;
         Part                 m_eyes[2];
         Part                 m_glints[2];

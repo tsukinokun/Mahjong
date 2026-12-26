@@ -2,7 +2,8 @@
 //! @file    Characters.hpp
 //! @brief   登場するキャラクターの一覧（名前・性格・見た目・セリフ）
 //!
-//! 並びは AI::DefaultProfiles()（打ち方の個性）と同じ。
+//! 並びは AI::DefaultProfiles()（打ち方の個性）と同じ。保存した顔ぶれは番号で残るので、増やすときは末尾に足す。
+//! 7匹目からは、条件を満たすと遊びに来る（Game/Arrivals.hpp）。
 //-------------------------------------------------------------
 #pragma once
 #include <cstdint>
@@ -11,7 +12,7 @@
 #include <vector>
 
 namespace Mahjong::Character {
-    enum class Species { Rabbit, Cat, Bear, Bird, Penguin, Sheep };
+    enum class Species { Rabbit, Cat, Bear, Bird, Penguin, Sheep, Fox, Panda, Frog, Hedgehog };
 
     //! セリフを言う場面。どれも卓の全員に見えている出来事だけを使い、手の内は漏らさない
     enum class Cue {

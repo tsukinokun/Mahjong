@@ -191,6 +191,9 @@ def make_plain(name, w, h, mask):
 # ---------------------------------------------------------------- キャラの顔アイコン
 INK = (74, 48, 44)
 CHEEK = (247, 154, 168)
+SOCK = (122, 82, 64)      # きつねの耳の先（src/View/Mascot.cpp と揃える）
+PANDA = (106, 88, 94)     # パンダの黒いところ
+QUILL = (156, 120, 100)   # はりねずみの針
 
 
 def rgb(value):
@@ -221,7 +224,37 @@ def face_shapes(species, fur, light):
     elif species == "Sheep":
         back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 44, 72, 13, 8))]
         front += [(light, circle(x, y, r)) for x, y, r in ((26, 54, 13), (38, 41, 14), (54, 34, 15), (74, 34, 15), (90, 41, 14), (102, 54, 13), (64, 44, 13))]
+    elif species == "Fox":
+        back += [(fur, p) for p in both(lambda s: [(64 + s * 12, 42), (64 + s * 38, 6), (64 + s * 46, 62)])]
+        back += [(light, p) for p in both(lambda s: [(64 + s * 24, 38), (64 + s * 36, 20), (64 + s * 40, 48)])]
+        back += [(SOCK, p) for p in both(lambda s: [(64 + s * 29, 18.5), (64 + s * 38, 6), (64 + s * 40.6, 24)])]
+        front += [(light, p) for p in both(lambda s: ellipse(64 + s * 25, 92, 20, 16))]
+    elif species == "Panda":
+        head = (fur, ellipse(64, 74, 48, 39))
+        back += [(PANDA, p) for p in both(lambda s: ellipse(64 + s * 35, 40, 15, 15))]
+        front += [(PANDA, p) for p in both(lambda s: [(64 + s * (20 + x), 78 + y) for x, y in tilted(12, 15, 0.45)])]
+    elif species == "Frog":
+        head = (fur, ellipse(64, 80, 49, 34))
+        back += [(fur, p) for p in both(lambda s: circle(64 + s * 25, 46, 18))]
+        front += [((92, 154, 80), p) for p in both(lambda s: circle(64 + s * 4.5, 76, 1.5))]
+    elif species == "Hedgehog":
+        spikes = []
+        for i in range(27):
+            a = math.radians(-215 + 250 * i / 26)
+            r = 1.0 if i % 2 else 0.84
+            spikes.append((64 + math.cos(a) * 57 * r, 72 + math.sin(a) * 54 * r))
+        back += [(QUILL, spikes)]
+        head = (fur, ellipse(64, 80, 41, 33))
+        front += [(QUILL, [(30, 62), (34, 46), (64, 38), (94, 46), (98, 62), (88, 56), (80, 64), (72, 55), (64, 64), (56, 55), (48, 64), (40, 56)])]
+        front += [(fur, p) for p in both(lambda s: circle(64 + s * 33, 52, 8))]
+        front += [(CHEEK, p) for p in both(lambda s: circle(64 + s * 33, 52, 4.2))]
     return back, head, front
+
+
+def tilted(rx, ry, angle):
+    """傾けただ円の点列（原点が真ん中）"""
+    c, n = math.cos(angle), math.sin(angle)
+    return [(x * c + y * n, -x * n + y * c) for x, y in ellipse(0, 0, rx, ry)]
 
 
 def make_face(face_id, species, fur, light, mood):
@@ -255,20 +288,32 @@ def make_face(face_id, species, fur, light, mood):
     for color, pts in front:
         paint(color, pts)
     for s in (-1, 1):
-        paint(CHEEK, ellipse(64 + s * 31, 88, 7.5, 4.8))
+        # 目の場所。かえるは頭の上に飛びだしている
+        ex, ey = (25, -32) if species == "Frog" else (19, 0)
+        paint(CHEEK, ellipse(64 + s * (37 if species in ("Frog", "Panda") else 31), 90 if species == "Panda" else 88, 7.5, 4.8))
         if mood == "Happy":
-            stroke(INK, arc(64 + s * 19, 80, 7, 7, 200, 340), 3.4)
+            stroke((255, 246, 236) if species == "Panda" else INK, arc(64 + s * ex, 80 + ey, 7, 7, 200, 340), 3.4)
         elif mood == "Sad":
-            paint(INK, ellipse(64 + s * 19, 79, 4.6, 5.2))
-            stroke(INK, [(64 + s * 12, 65), (64 + s * 25, 70)], 2.6)
+            paint(INK, ellipse(64 + s * ex, 79 + ey, 4.6, 5.2))
+            if species == "Panda":
+                paint((255, 255, 255), circle(64 + s * ex + 1.5, 77, 1.6))
+            stroke(INK, [(64 + s * (ex - 7), 65 + ey), (64 + s * (ex + 6), 70 + ey)] if species != "Frog" else [(64 + s * 17, 38), (64 + s * 31, 42)], 2.6)
         else:
-            paint(INK, ellipse(64 + s * 19, 77, 5.6, 7.4))
-            paint((255, 255, 255), circle(64 + s * 19 + 2, 74, 2.1))
+            paint(INK, ellipse(64 + s * ex, 77 + ey, 5.6, 7.4))
+            paint((255, 255, 255), circle(64 + s * ex + 2, 74 + ey, 2.1))
     if species in ("Bird", "Penguin"):
         paint((242, 163, 60), ellipse(64, 86, 7.5, 5))
         if mood == "Happy":
             paint((217, 130, 43), ellipse(64, 91, 5, 4))
         mouth_y = None
+    elif species == "Frog":    # 横に広い口
+        mouth_y = None
+        if mood == "Happy":
+            paint((176, 72, 84), [(48, 88)] + arc(64, 88, 16, 13, 0, 180) + [(48, 88)], 0.6)
+        elif mood == "Sad":
+            stroke(INK, arc(64, 98, 13, 6, 200, 340), 2.6)
+        else:
+            stroke(INK, arc(64, 84, 17, 9, 15, 165), 2.6)
     else:
         if species != "Rabbit":
             paint(rgb(light), ellipse(64, 92, 15, 10.5))
@@ -291,6 +336,8 @@ def make_faces():
     faces = [
         ("Minato", "Cat", 0xF5A66B, 0xFFF1DC), ("Shion", "Bear", 0xB98A6B, 0xF3DCC0), ("Haru", "Bird", 0xFFFAF2, 0xFFFFFF),
         ("Tsumugi", "Rabbit", 0xFFF3EE, 0xF9C6CF), ("Luka", "Penguin", 0x5B79A8, 0xFFFFFF), ("Moko", "Sheep", 0xF3CFA6, 0xFFF8EC),
+        ("Kohaku", "Fox", 0xEA9A48, 0xFFF6E6), ("Rin", "Panda", 0xFDFBF6, 0xFFFFFF), ("Ame", "Frog", 0x8FCF7A, 0xF4FBD2),
+        ("Togemaru", "Hedgehog", 0xF6DFC4, 0xFFF6EA),
     ]
     for face in faces:
         for mood in ("Calm", "Happy", "Sad"):

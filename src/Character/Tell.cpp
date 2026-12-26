@@ -14,6 +14,10 @@ namespace Mahjong::Character {
             case Species::Bird: return TellKind::BodyBounce;
             case Species::Rabbit: return TellKind::EarFold;
             case Species::Penguin: return TellKind::LookAway;
+            case Species::Fox: return TellKind::TailSway;
+            case Species::Panda: return TellKind::CheekPaw;
+            case Species::Frog: return TellKind::ThroatPuff;
+            case Species::Hedgehog: return TellKind::QuillRaise;
             default: return TellKind::Munch;
         }
     }
@@ -25,6 +29,10 @@ namespace Mahjong::Character {
             case TellKind::BodyBounce: return "左右にはずんだら、テンパイかも";
             case TellKind::EarFold: return "片耳が折れたら、テンパイかも";
             case TellKind::LookAway: return "目をそらしたら、テンパイかも";
+            case TellKind::TailSway: return "しっぽが大きくゆれたら、テンパイかも";
+            case TellKind::CheekPaw: return "ほおに手を当てたら、テンパイかも";
+            case TellKind::ThroatPuff: return "のどがふくらんだら、テンパイかも";
+            case TellKind::QuillRaise: return "針がさか立ったら、テンパイかも";
             default: return "口がもぐもぐしたら、テンパイかも";
         }
     }

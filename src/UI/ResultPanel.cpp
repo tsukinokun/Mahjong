@@ -124,6 +124,10 @@ namespace Mahjong::UI {
         m_friendText = MakeLabel(scene, "", hlslpp::float2(28, -2), hlslpp::float2(270, 54), 0.5f, m_friend.body, kSort + 7);
         Motion::Idle(registry, m_friend.body, Motion::Bouncy(), 2031);
 
+        m_news     = MakeSoft(scene, Skin::Pill, hlslpp::float2(0, -327), hlslpp::float2(560, 58), Theme::Hiyoko(), body, kSort + 16);
+        m_newsText = MakeLabel(scene, "", hlslpp::float2(0, -3), hlslpp::float2(550, 56), 0.62f, m_news.body, kSort + 19);
+        Motion::Idle(registry, m_news.body, Motion::Bouncy(), 2033);
+
         m_souvenir      = MakeSoft(scene, Skin::Pill, hlslpp::float2(286, 276), hlslpp::float2(340, 52), Theme::Milk(), body, kSort + 4);
         const Soft tag  = MakeSoft(scene, Skin::Pill, hlslpp::float2(0, -28), hlslpp::float2(190, 30), Theme::Hiyoko(), m_souvenir.body, kSort + 9);
         m_souvenirTitle = MakeLabel(scene, "", hlslpp::float2(0, -1), hlslpp::float2(186, 28), 0.38f, tag.body, kSort + 12);
@@ -197,6 +201,7 @@ namespace Mahjong::UI {
         Motion::Hide(registry, m_header.body);
         Motion::Hide(registry, m_subText);
         Motion::Hide(registry, m_friend.body);
+        Motion::Hide(registry, m_news.body);
         Motion::Hide(registry, m_souvenir.body);
         Motion::Hide(registry, m_request.body);
         m_quote.Hide();
@@ -558,7 +563,7 @@ namespace Mahjong::UI {
                 m_quote.Show(quote, 0.0f);
             });
         }
-        SetText(*m_scene, m_button.label, "タイトルへ");
+        SetText(*m_scene, m_button.label, m_exitLabel);
         At(0.6f + 0.55f * static_cast<float>(count) + 0.4f, [this]() { Pop(m_button.soft.node, m_button.soft.body); });
     }
 
@@ -574,6 +579,16 @@ namespace Mahjong::UI {
             Pop(m_friend.node, m_friend.body, 0.2f);
             if(levelUp && m_sounds != nullptr) {
                 m_sounds->Play(View::Sfx::Riichi, 0.6f);
+            }
+        });
+    }
+
+    void ResultPanel::ShowNews(const std::string& text) {
+        SetText(*m_scene, m_newsText, text);
+        At(m_steps.empty() ? 0.0f : m_steps.back().at + 0.5f, [this]() {
+            Pop(m_news.node, m_news.body, 0.25f);
+            if(m_sounds != nullptr) {
+                m_sounds->Play(View::Sfx::Win, 0.6f);
             }
         });
     }
@@ -607,7 +622,11 @@ namespace Mahjong::UI {
     }
 
     void ResultPanel::ShowRequest(const Game::Request& request, bool met) {
-        SetText(*m_scene, m_requestText, "お願い「" + request.goal + "」　" + (met ? "かなった！ ありがとう！" : "また、こんどね"));
+        ShowChallenge("お願い「" + request.goal + "」　" + (met ? "かなった！ ありがとう！" : "また、こんどね"), met);
+    }
+
+    void ResultPanel::ShowChallenge(const std::string& text, bool met) {
+        SetText(*m_scene, m_requestText, text);
         SetSoftColor(*m_scene, m_request, met ? Theme::Mint() : Theme::Milk());
         At(m_steps.empty() ? 0.0f : m_steps.back().at, [this, met]() { Pop(m_request.node, m_request.body, met ? 0.2f : 0.0f); });
     }

@@ -17,6 +17,7 @@ namespace Mahjong {
         bool doubleRon             = false;    // false = 頭ハネ
         int  roundWindCount        = 2;        // 1 = 東風戦、2 = 半荘戦
         int  startingPoints        = 25000;    // 持ち点
+        std::array<int, 4> startingBonus = {0, 0, 0, 0};    // 席ごとの持ち点の増減（合わせて 0 にする。挑戦状の差）
         int  returnPoints          = 30000;    // 返し（オカの計算に使う）
         std::array<int, 4> uma     = {20, 10, -10, -20};    // 順位ごとのウマ（千点単位）
         bool bustEnds              = true;     // 飛び（0点未満で終了）

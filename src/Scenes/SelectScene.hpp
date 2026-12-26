@@ -3,11 +3,12 @@
 //! @brief   キャラ選択と紹介の画面
 //!
 //! 1段目「だれで打つ？」で自分のキャラを、2段目「だれと打つ？」で相手3人を選ぶ。
-//! 下に全員の顔の札が並び、選んだ子が奥の舞台に出てきてひとこと話す。選んだ顔ぶれは設定に保存する。
+//! 下に全員の顔の札が2段に並び（まだ来ていない子は影と条件だけ）、選んだ子が奥の舞台に出てきてひとこと話す。選んだ顔ぶれは設定に保存する。
 //-------------------------------------------------------------
 #pragma once
 #include "Character/Characters.hpp"
 #include "Character/Story.hpp"
+#include "Game/Arrivals.hpp"
 #include "Game/Friendship.hpp"
 #include "Game/Settings.hpp"
 #include "UI/RequestCard.hpp"
@@ -19,7 +20,10 @@
 #include <Tsukino/EngineIntegration/Scene/GameSceneBase.hpp>
 
 #include <array>
+#include <map>
 #include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 namespace Mahjong::Scenes {
@@ -73,6 +77,10 @@ namespace Mahjong::Scenes {
         void StartMatch(Tsukino::EngineIntegration::EngineAPI& api);
         void AutoStep(Tsukino::EngineIntegration::EngineAPI& api, float deltaTime);
 
+        //! まだ来ていない子か
+        bool IsAway(int index) const { return m_away.contains(m_characters[index].id); }
+        //! まだ来ていない子の札を押した。会える条件を教える
+        void TellHint(int index);
         void RefreshCards();
         void RefreshStage();
         void Greet(int index, int slot);
@@ -81,6 +89,10 @@ namespace Mahjong::Scenes {
         const std::vector<Character::CharacterInfo>& m_characters = Character::AllCharacters();
         Game::UserSettings                         m_user;
         Game::FriendshipBook                       m_book;
+        std::set<std::string>                      m_away;          // まだ来ていない子
+        std::map<std::string, int>                 m_arrivalNow;    // その子に会うための、いまの数
+        UI::Soft                                   m_toast;
+        Tsukino::ECS::Entity                       m_toastText{entt::null};
         int                                        m_storyCharacter = -1;
         bool                                       m_storyOpen      = false;
         View::SoundBank                            m_sounds;

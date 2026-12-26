@@ -9,6 +9,8 @@
 
 #include <Tsukino/Engine/ECS/Scene.hpp>
 
+#include <algorithm>
+
 namespace Mahjong::UI {
     RequestCard MakeRequestCard(Tsukino::ECS::Scene& scene, const Game::Request& request, const hlslpp::float2& center, bool detailed, int sort) {
         using hlslpp::float2;
@@ -33,5 +35,26 @@ namespace Mahjong::UI {
         style.tiltDeg           = -1.0f;
         Motion::Idle(scene.GetRegistry(), body, style, 6400);
         return card;
+    }
+
+    RequestCard MakeChallengeCard(Tsukino::ECS::Scene& scene, const Game::Challenge& challenge, const hlslpp::float2& center, int sort) {
+        using hlslpp::float2;
+        RequestCard card;
+        card.soft       = MakeSoft(scene, Skin::Pill, center, float2(400, 48), Theme::Cream(), entt::null, sort);
+        const auto body = card.soft.body;
+        MakeDecor(scene, "Face_" + challenge.host + "_Happy", float2(-174, -5), float2(56, 56), hlslpp::float4(1, 1, 1, 1), body, sort + 3);
+        card.goal               = MakeLabel(scene, ChallengeProgress(challenge, Game::MatchTally{}), float2(20, -2), float2(330, 40), 0.46f, body, sort + 3);
+        Motion::IdleStyle style = Motion::Gentle();
+        style.tiltDeg           = -1.0f;
+        Motion::Idle(scene.GetRegistry(), body, style, 6400);
+        return card;
+    }
+
+    std::string ChallengeProgress(const Game::Challenge& challenge, const Game::MatchTally& tally) {
+        // 持ち点や順位のように、終わるまで決まらないものには付けない
+        if(challenge.target <= 1 || challenge.target >= 100) {
+            return challenge.goal;
+        }
+        return challenge.goal + "　" + std::to_string(std::min(challenge.value(tally), challenge.target)) + "/" + std::to_string(challenge.target);
     }
 }    // namespace Mahjong::UI

@@ -72,7 +72,9 @@ project "Mahjong.Tests"
 
     files { "tests/**.cpp", "src/Mahjong/**.cpp", "src/Mahjong/**.hpp", "src/AI/**.cpp", "src/AI/**.hpp",
             "src/Character/**.cpp", "src/Character/**.hpp", "src/Game/Settings.cpp", "src/Game/Friendship.cpp",
-            "src/Game/Furniture.cpp", "src/Game/Clubhouse.cpp", "src/Game/Souvenir.cpp" }
+            "src/Game/Furniture.cpp", "src/Game/Clubhouse.cpp", "src/Game/Souvenir.cpp",
+            "src/Game/Records.cpp", "src/Game/Achievements.cpp", "src/Game/Arrivals.cpp",
+            "src/Game/Challenge.cpp" }
     includedirs { "src" }
 
     filter "action:vs*"
