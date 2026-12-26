@@ -71,7 +71,8 @@ project "Mahjong.Tests"
     objdir ("bin-int/%{cfg.buildcfg}/Mahjong.Tests")
 
     files { "tests/**.cpp", "src/Mahjong/**.cpp", "src/Mahjong/**.hpp", "src/AI/**.cpp", "src/AI/**.hpp",
-            "src/Character/**.cpp", "src/Character/**.hpp", "src/Game/Settings.cpp", "src/Game/Friendship.cpp" }
+            "src/Character/**.cpp", "src/Character/**.hpp", "src/Game/Settings.cpp", "src/Game/Friendship.cpp",
+            "src/Game/Furniture.cpp", "src/Game/Clubhouse.cpp", "src/Game/Souvenir.cpp" }
     includedirs { "src" }
 
     filter "action:vs*"

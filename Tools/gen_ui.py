@@ -8,6 +8,7 @@
     <名前>_Line.png  輪郭線・下の影・上のつや・下側の陰（こげ茶と白。色は付けない）
     Sparkle.png / Dot.png / Disc.png  塗りだけの小物（白）
     Face_<キャラ>_<Calm|Happy|Sad>.png  キャラの顔アイコン（色付き）
+    Mat_<材料>.png  「もふもふ荘」の材料のアイコン（色付き）
 
 ゲームでは Base を奥、Line を手前に同じ大きさで重ねる。
 9 スライスで伸ばす画像の帯の幅（sliceBorder）は src/UI/UiKit.cpp の kSkins と揃える。
@@ -296,6 +297,44 @@ def make_faces():
             make_face(*face, mood)
 
 
+# ---------------------------------------------------------------- 材料のアイコン
+def make_material(name, shapes, strokes=()):
+    """shapes = (色, 点列, 丸め) を奥から重ね、全体をこげ茶の線で囲む。strokes = (色, 点列, 太さ)（64×64）"""
+    size = (64 * SS, 64 * SS)
+    union = Image.new("L", size, 0)
+    for _, pts, r in shapes:
+        fill(union, pts, round_px=r)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.alpha_composite(layer(BROWN, grow(union, 2.2), 1.0))
+    for color, pts, r in shapes:
+        m = Image.new("L", size, 0)
+        fill(m, pts, r)
+        img.alpha_composite(layer(color, m, 1.0))
+    d = ImageDraw.Draw(img)
+    for color, pts, width in strokes:
+        d.line([(x * SS, y * SS) for x, y in pts], fill=color + (255,), width=int(width * SS), joint="curve")
+    save(img, f"Mat_{name}.png", 64, 64)
+
+
+def make_materials():
+    def arc(cx, cy, rx, ry, start, end):
+        return [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in range(start, end + 1, 6)]
+
+    white = (255, 255, 255)
+    deep = (222, 120, 142)
+    make_material("Yarn", [(rgb(0xF7A8B8), circle(30, 31, 22), 0), (rgb(0xF7A8B8), circle(54, 53, 3), 1)],
+                  [(deep, arc(30, 31, 9, 21, -70, 70), 2.2), (deep, arc(18, 31, 9, 19, -65, 65), 2.2), (deep, arc(44, 31, 9, 19, 115, 245), 2.2),
+                   (deep, [(36, 52), (44, 56), (54, 53)], 2.6)])
+    make_material("Nut", [(rgb(0xD9945A), ellipse(32, 38, 16, 19), 0), (rgb(0x9A6A4B), ellipse(32, 22, 19, 11), 0), (rgb(0x9A6A4B), [(31, 8), (34, 8), (33, 14)], 1.5)],
+                  [((240, 190, 140), arc(27, 40, 6, 11, 130, 230), 3)])
+    make_material("Ribbon", [(rgb(0xE8657E), [(30, 34), (18, 56), (26, 54), (32, 58), (35, 38)], 1), (rgb(0xE8657E), [(34, 34), (46, 56), (38, 54), (33, 58), (30, 38)], 1),
+                             (rgb(0xF08A9C), [(30, 28), (8, 14), (8, 42)], 4), (rgb(0xF08A9C), [(34, 28), (56, 14), (56, 42)], 4), (rgb(0xE8657E), circle(32, 28, 7), 0)])
+    make_material("Glass", [(rgb(0x9CCBEF), circle(32, 32, 22), 0), (rgb(0xC6E4F8), ellipse(36, 40, 11, 8), 0), (white, ellipse(24, 23, 5.5, 4), 0)])
+    make_material("Star", [(rgb(0xFFD66B), star(32, 34, 22, 11), 3)], [(white, [(24, 28), (29, 21)], 3)])
+    make_material("Button", [(rgb(0xC6B5F0), circle(32, 32, 22), 0), (rgb(0xDCCFF8), circle(32, 32, 15), 0)]
+                  + [(BROWN, circle(32 + dx, 32 + dy, 2.6), 0) for dx in (-5, 5) for dy in (-5, 5)])
+
+
 # ---------------------------------------------------------------- 各画像
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -364,6 +403,7 @@ def main():
     make_plain("Disc", 128, 128, m)
 
     make_faces()
+    make_materials()
 
     print("wrote", OUT_DIR)
 

@@ -2,7 +2,7 @@
 //! @file    SettingsPanel.hpp
 //! @brief   設定画面（タイトルの上に開く）
 //!
-//! 速さ・音量・動き・ルール（赤ドラ・喰いタン・東風戦）を、丸いボタンを押して選ぶ。
+//! 速さ・音量・動き・ルール（赤ドラ・喰いタン・東風戦）・くせを、丸いボタンを押して選ぶ。
 //! 選んでいるボタンは色が付いてふわふわ動き、選んでいないボタンはミルク色で静かに揺れる。
 //-------------------------------------------------------------
 #pragma once
@@ -48,6 +48,7 @@ namespace Mahjong::UI {
         Row                  m_motion;
         Row                  m_red;
         Row                  m_tanyao;
+        Row                  m_tells;
         Row                  m_length;
         SoftButton           m_volumeDown;
         SoftButton           m_volumeUp;

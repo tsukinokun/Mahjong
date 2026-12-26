@@ -4,10 +4,12 @@
 //-------------------------------------------------------------
 #include "Scenes/GameScene.hpp"
 
+#include "Game/Clubhouse.hpp"
 #include "Game/Friendship.hpp"
 #include "Scenes/TitleScene.hpp"
+#include "UI/Motion.hpp"
+#include "UI/Theme.hpp"
 #include "View/TableLayout.hpp"
-#include "View/ToonPaint.hpp"
 
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
@@ -19,28 +21,14 @@ using namespace Tsukino::EngineIntegration;
 
 namespace Mahjong::Scenes {
     void GameScene::BuildRoom() {
-        using View::Dim::TableHalf;
-        using View::Dim::TableTop;
         // 自家（席0）の目線。向かいと左右のキャラの頭まで入るように引く
         m_camera = AddCamera(m_scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
         AddDirectionalLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f), 3.0f);
         GetEngineContext(m_scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
 
-        View::BuildBackdrop(m_scene);
-        // 卓の下の丸い敷物
-        View::PaintToon(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Sphere, hlslpp::float3(0, 0, 0), hlslpp::float3(3.4f, 0.03f, 3.4f)), 0.80f, 0.74f, 0.93f);
-        // 卓の台と天板（緑のラシャ）、縁
-        View::PaintToon(m_scene,
-             CreatePrimitive(m_scene, PrimitiveShape::Cube, hlslpp::float3(0, TableTop * 0.5f - 0.01f, 0), hlslpp::float3(TableHalf * 2 + 0.1f, TableTop - 0.02f, TableHalf * 2 + 0.1f)),
-             0.70f, 0.50f, 0.40f);
-        View::PaintToon(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, hlslpp::float3(0, TableTop - 0.005f, 0), hlslpp::float3(TableHalf * 2, 0.01f, TableHalf * 2)), 0.27f, 0.56f, 0.50f);    // ミント寄りのラシャ
-        for(int side = 0; side < 4; ++side) {
-            const float s   = side < 2 ? 1.0f : -1.0f;
-            const bool  onX = side % 2 == 0;
-            const hlslpp::float3 pos   = onX ? hlslpp::float3(s * (TableHalf + 0.025f), TableTop + 0.005f, 0) : hlslpp::float3(0, TableTop + 0.005f, s * (TableHalf + 0.025f));
-            const hlslpp::float3 scale = onX ? hlslpp::float3(0.05f, 0.03f, TableHalf * 2 + 0.1f) : hlslpp::float3(TableHalf * 2 + 0.1f, 0.03f, 0.05f);
-            View::PaintToon(m_scene, CreatePrimitive(m_scene, PrimitiveShape::Cube, pos, scale), 0.86f, 0.64f, 0.48f);    // 明るい木の縁
-        }
+        // 飾った「もふもふ荘」がそのまま対局の会場になる
+        m_club = Game::Clubhouse::Load();
+        m_room.Build(m_scene, m_club);
     }
 
     void GameScene::OnInitialize(EngineAPI&) {
@@ -67,6 +55,16 @@ namespace Mahjong::Scenes {
         }
         m_presenter.SetNames(names);
         m_presenter.SetCharacters(seated, m_settings.seed);
+        if(m_settings.humanSeat >= 0 && m_settings.showTells) {
+            std::vector<bool> relaxed;    // 好きな家具があると、くつろいでくせが出やすい
+            for(const auto& info : seated) {
+                relaxed.push_back(m_club.HasFavoriteOf(info.id));
+            }
+            m_presenter.EnableTells(m_settings.seed, relaxed, m_settings.testTells);
+        }
+        if(m_settings.humanSeat >= 0) {
+            m_request = UI::MakeRequestCard(m_scene, m_club.CurrentRequest(), hlslpp::float2(1114, 36), false, 20);
+        }
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
         m_input.SetAutoPlay(m_settings.autoHuman);
         Tsukino::Core::Log::Info("GameScene: initialized (seed " + std::to_string(m_settings.seed) + ", human " +
@@ -89,7 +87,7 @@ namespace Mahjong::Scenes {
         // おまかせのときは、結果を少し見せてから自分で次へ進む
         if(m_settings.autoHuman && m_driver->IsWaitingForConfirm()) {
             m_autoConfirm += deltaTime;
-            if(m_autoConfirm > 4.0f) {
+            if(m_autoConfirm > 5.0f) {
                 m_autoConfirm = 0.0f;
                 m_driver->Confirm();
             }
@@ -99,7 +97,9 @@ namespace Mahjong::Scenes {
         if(m_driver->IsFinished() && !m_bondGrown) {
             m_bondGrown = true;
             GrowFriendship();
+            BringSouvenirs();
         }
+        RefreshRequest();
     }
 
     void GameScene::GrowFriendship() {
@@ -124,6 +124,35 @@ namespace Mahjong::Scenes {
         }
         Tsukino::Core::Log::Info("Friendship: " + self.id + " +" + std::to_string(gain) + " = " + std::to_string(book.Of(self.id).points) + (up ? " (level up)" : ""));
         m_presenter.Result().ShowFriendship(self.id, up ? "仲良しアップ！ 新しいおはなし" : self.name + "との仲良し +" + std::to_string(gain), up);
+    }
+
+    void GameScene::BringSouvenirs() {
+        if(m_settings.humanSeat < 0 || !m_settings.keepBond) {
+            return;
+        }
+        const Game::Request&    request = m_club.CurrentRequest();
+        const Game::MatchReward reward  = m_club.Receive(m_driver->Tally(), m_settings.seed);
+        if(!m_club.Save()) {
+            Tsukino::Core::Log::Warn("GameScene: could not save the clubhouse");
+        }
+        std::string text = "Souvenir:";
+        for(int i = 0; i < Game::kMaterialCount; ++i) {
+            text += std::string(" ") + Game::MaterialId(static_cast<Game::Material>(i)) + "+" + std::to_string(reward.materials[i]);
+        }
+        Tsukino::Core::Log::Info(text + " / request " + request.id + (reward.requestMet ? " met" : " not met") + ", next " + m_club.CurrentRequest().id);
+        m_presenter.Result().ShowSouvenir(reward.materials, "この半荘のおみやげ");
+        m_presenter.Result().ShowRequest(request, reward.requestMet);
+    }
+
+    void GameScene::RefreshRequest() {
+        // 終局の後は、もう次のお願いに替わっている
+        if(m_settings.humanSeat < 0 || m_requestMet || m_driver->IsFinished() || !m_club.CurrentRequest().met(m_driver->Tally())) {
+            return;
+        }
+        m_requestMet = true;
+        UI::SetText(m_scene, m_request.goal, "お願い かなった！");
+        UI::SetSoftColor(m_scene, m_request.soft, UI::Theme::Mint());
+        UI::Motion::Bump(m_scene.GetRegistry(), m_request.soft.body, 0.25f);
     }
 
     void GameScene::OnExit() { Tsukino::Core::Log::Info("GameScene: exit"); }

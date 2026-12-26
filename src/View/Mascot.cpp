@@ -26,6 +26,7 @@ namespace Mahjong::View {
         constexpr float         kSeatZ    = -0.62f;    // 体の真ん中（卓の縁のすぐ外）
         constexpr float         kHeadY    = 0.10f;
         constexpr float         kDiscard  = 0.60f;     // 打牌の動きの長さ
+        constexpr float         kTellDelay = 0.45f;    // 打牌からくせが始まるまで
         constexpr std::uint32_t kInk      = 0x4A302C;
         constexpr std::uint32_t kCheek    = 0xF79AA8;
         const quaternion        kIdentity = quaternion(0, 0, 0, 1);
@@ -190,6 +191,13 @@ namespace Mahjong::View {
 
     void Mascot::ResetMood() { React(Mood::Neutral, 0.0f); }
 
+    void Mascot::ShowTell(Character::TellKind kind, float seconds) {
+        m_tell       = kind;
+        m_tellTime   = -kTellDelay;
+        m_tellLength = seconds;
+        m_talk       = 0.0f;
+    }
+
     void Mascot::PlayDiscard() { m_discard = 0.0f; }
 
     void Mascot::LookToward(int seat) {
@@ -219,6 +227,22 @@ namespace Mahjong::View {
         if(m_mood != Mood::Neutral && (m_moodLeft -= deltaTime) <= 0.0f) {
             m_mood = Mood::Neutral;
         }
+        // くせ：ふだんの動きに重ねる強さ（0〜1）。設定の「動き」を控えめにしても、読めるように弱めない
+        float tell = 0.0f;
+        if(m_tellLength > 0.0f) {
+            m_tellTime += deltaTime;
+            tell = Smooth(m_tellTime / 0.2f) * Smooth((m_tellLength - m_tellTime) / 0.3f);
+            if(m_tellTime >= m_tellLength) {
+                m_tellLength = 0.0f;
+            }
+        }
+        using Character::TellKind;
+        auto        showing = [&](TellKind kind) { return m_tell == kind ? tell : 0.0f; };
+        const float freeze  = showing(TellKind::Freeze);
+        const float bounce  = showing(TellKind::BodyBounce);
+        const float away    = showing(TellKind::LookAway);
+        const float munch   = showing(TellKind::Munch);
+        m_time -= deltaTime * freeze;    // 呼吸や揺れも止める
         const float amount = UI::Motion::Amount();
         const float t      = m_time + m_phase;
 
@@ -240,6 +264,7 @@ namespace Mahjong::View {
                 pitch = -0.15f, eye = 1.35f, open = 1.3f, raise = 0.35f, lean = -0.08f;
                 hop   = m_moodTime < 0.35f ? std::sin(m_moodTime / 0.35f * kPi) * 0.06f : 0.0f;
                 break;
+            case Mood::Relaxed: pitch = 0.02f, eye = 0.25f, lean = -0.05f, droop = 0.25f, tilt = std::sin(m_moodTime * 1.4f) * 0.13f; break;
             default: break;
         }
         if(m_talk > 0.0f) {
@@ -247,10 +272,13 @@ namespace Mahjong::View {
             open = std::max(open * 0.4f, std::abs(std::sin(m_time * 11.0f)) * 1.1f);
         }
         hop *= 0.4f + 0.6f * amount;
+        hop += std::abs(std::sin(m_tellTime * 8.0f)) * 0.022f * bounce;
+        pitch += -0.22f * away;
+        eye += 0.18f * freeze;
 
         const float follow = 1.0f - std::exp(-deltaTime * 9.0f);
         auto        chase  = [follow](float& value, float target) { value += (target - value) * follow; };
-        chase(m_look, m_lookTarget);
+        chase(m_look, m_lookTarget + (m_lookTarget > 0.0f ? -0.75f : 0.75f) * away);
         chase(m_pitch, pitch);
         chase(m_tilt, tilt);
         chase(m_raise, raise);
@@ -272,7 +300,7 @@ namespace Mahjong::View {
 
         // 体：呼吸でふくらみ、ゆっくり左右に揺れる
         const float breath = std::sin(t * 2.1f) * amount;
-        const float sway   = std::sin(t * 0.9f) * 0.025f * amount;
+        const float sway   = std::sin(t * 0.9f) * 0.025f * amount + std::sin(m_tellTime * 8.0f) * 0.16f * bounce;
         Set(m_torso, float3(shake, hop, 0), Compose(quaternion::rotation_z(sway), quaternion::rotation_x(m_lean)), float3(1, 1, 1));
         Set(m_body.entity, m_body.position, kIdentity, float3(m_body.scale.x * (1.0f + breath * 0.012f), m_body.scale.y * (1.0f + breath * 0.02f), m_body.scale.z));
 
@@ -281,7 +309,7 @@ namespace Mahjong::View {
         Set(m_head, float3(0, kHeadY + breath * 0.003f, 0.012f), headTurn, float3(1, 1, 1));
 
         // 目：まばたき
-        m_blink -= deltaTime;
+        m_blink = freeze > 0.0f ? std::max(m_blink, 0.8f) : m_blink - deltaTime;    // 止まっているあいだは、まばたきもしない
         float blink = 1.0f;
         if(m_blink < 0.14f) {
             blink = std::abs(m_blink - 0.07f) / 0.07f;
@@ -292,12 +320,15 @@ namespace Mahjong::View {
         const float eyeY = std::max(0.12f, m_eye * std::min(1.0f, blink));
         for(int i = 0; i < 2; ++i) {
             const float wide = m_eye < 0.4f ? 1.25f : 1.0f;    // 笑って細めた目は横に広い
-            Set(m_eyes[i].entity, m_eyes[i].position, kIdentity, float3(m_eyes[i].scale.x * wide, m_eyes[i].scale.y * eyeY, m_eyes[i].scale.z));
+            const float3 aside((m_lookTarget > 0.0f ? -0.012f : 0.012f) * away, 0.006f * away, 0);
+            Set(m_eyes[i].entity, m_eyes[i].position + aside, kIdentity, float3(m_eyes[i].scale.x * wide, m_eyes[i].scale.y * eyeY, m_eyes[i].scale.z));
             const float glint = eyeY > 0.4f ? 1.0f : 0.0001f;
-            Set(m_glints[i].entity, m_glints[i].position, kIdentity, m_glints[i].scale * glint);
+            Set(m_glints[i].entity, m_glints[i].position + aside * 1.3f, kIdentity, m_glints[i].scale * glint);
         }
-        Set(m_mouth.entity, m_mouth.position - float3(0, 0.006f * m_open, 0), kIdentity,
-            float3(m_mouth.scale.x * (1.0f + 0.3f * m_open), m_mouth.scale.y + 0.017f * m_open, m_mouth.scale.z));
+        // もぐもぐ：口を閉じたり開いたりしながら、左右にも動かす
+        const float chew = m_open + (0.35f + 0.65f * std::abs(std::sin(m_tellTime * 7.0f))) * munch;
+        Set(m_mouth.entity, m_mouth.position + float3(std::sin(m_tellTime * 7.0f) * 0.010f * munch, -0.006f * chew, 0.002f * munch), kIdentity,
+            float3(m_mouth.scale.x * (1.0f + 0.3f * chew + 0.5f * munch), m_mouth.scale.y + 0.017f * chew, m_mouth.scale.z));
 
         // 耳：根もとから揺れ、落ち込むと垂れる
         for(int i = 0; i < 2; ++i) {
@@ -314,7 +345,11 @@ namespace Mahjong::View {
                 root = float3(s * 0.010f, 0.165f, 0.0f), spread = 0.35f, fall = 0.5f;
             }
             const float flick = std::sin(t * 1.7f + s) * 0.05f * amount - hop * 3.0f;
-            Set(m_ears[i], root, quaternion::rotation_z(-s * (spread + m_droop * fall + flick)), float3(1, 1, 1));
+            // くせ：2回ずつぴくぴくする／本人の右の耳だけ、ぱたんと折れる
+            const float beat   = std::fmod(std::max(m_tellTime, 0.0f), 0.9f);
+            const float twitch = beat < 0.45f ? std::abs(std::sin(beat / 0.45f * kPi * 2.0f)) * 0.75f * showing(TellKind::EarTwitch) : 0.0f;
+            const float fold   = i == 1 ? 1.45f * showing(TellKind::EarFold) : 0.0f;
+            Set(m_ears[i], root, quaternion::rotation_z(-s * (spread + m_droop * fall + flick + twitch + fold)), float3(1, 1, 1));
         }
 
         // 手：ふだんは卓の縁に置き、うれしいと上げる

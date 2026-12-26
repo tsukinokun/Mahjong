@@ -7,6 +7,7 @@
 //! 画面を押すと演出を飛ばして最後の状態にする。
 //-------------------------------------------------------------
 #pragma once
+#include "Game/Souvenir.hpp"
 #include "Mahjong/Match.hpp"
 #include "UI/SpeechBubble.hpp"
 #include "UI/Widgets.hpp"
@@ -29,6 +30,10 @@ namespace Mahjong::UI {
         void ShowStandings(const Match& match, const std::vector<std::string>& names, const std::string& quote);
         //! 最終順位に、自分のキャラとの仲良し度の札を足す（ShowStandings のすぐ後に呼ぶ）
         void ShowFriendship(const std::string& characterId, const std::string& text, bool levelUp);
+        //! もらった材料の札を足す（ShowRound・ShowStandings のすぐ後に呼ぶ）。title は札の見出し
+        void ShowSouvenir(const Game::Materials& materials, const std::string& title);
+        //! 最終順位に、お願いの結果を足す
+        void ShowRequest(const Game::Request& request, bool met);
         void Hide();
         //! 毎フレーム呼ぶ（順に出す演出・数え上げ）
         void Update(float deltaTime);
@@ -57,6 +62,17 @@ namespace Mahjong::UI {
         Soft                 m_friend;
         Tsukino::ECS::Entity m_friendText{entt::null};
         Tsukino::ECS::Entity m_friendFace{entt::null};
+
+        struct SouvenirSlot {
+            Tsukino::ECS::Entity                                   node{entt::null};
+            std::array<Tsukino::ECS::Entity, Game::kMaterialCount> icons{};    // 全部の材料を重ね、1つだけ見せる
+            Tsukino::ECS::Entity                                   count{entt::null};
+        };
+        Soft                                           m_souvenir;
+        Tsukino::ECS::Entity                           m_souvenirTitle{entt::null};
+        std::array<SouvenirSlot, Game::kMaterialCount> m_souvenirSlots{};
+        Soft                                           m_request;
+        Tsukino::ECS::Entity                           m_requestText{entt::null};
 
         struct Step {
             float                 at = 0.0f;

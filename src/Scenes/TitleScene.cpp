@@ -4,6 +4,7 @@
 //-------------------------------------------------------------
 #include "Scenes/TitleScene.hpp"
 
+#include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/SelectScene.hpp"
 #include "UI/Motion.hpp"
@@ -142,8 +143,9 @@ namespace Mahjong::Scenes {
             return button;
         };
         m_play  = cloud("対局開始", hlslpp::float2(640, 452), 300.0f, UI::Theme::Sakura(), 1.0f, 1.5f);
-        m_watch = cloud("観戦", hlslpp::float2(500, 596), 230.0f, UI::Theme::Mint(), 0.85f, -2.0f);
-        m_quit  = cloud("終了", hlslpp::float2(790, 606), 190.0f, UI::Theme::Milk(), 0.75f, 2.5f);
+        m_watch = cloud("観戦", hlslpp::float2(408, 604), 206.0f, UI::Theme::Mint(), 0.85f, -2.0f);
+        m_club  = cloud("もふもふ荘", hlslpp::float2(640, 596), 262.0f, UI::Theme::Hiyoko(), 0.8f, 1.0f);
+        m_quit  = cloud("終了", hlslpp::float2(862, 608), 184.0f, UI::Theme::Milk(), 0.75f, 2.5f);
 
         // 設定のボタンと画面
         m_settingsButton = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "せってい", hlslpp::float2(1150, 664), hlslpp::float2(170, 56),
@@ -188,6 +190,11 @@ namespace Mahjong::Scenes {
         if(play) {
             m_sounds.Play(View::Sfx::Button, 0.6f);
             api.ChangeScene(std::make_unique<SelectScene>());
+            return;
+        }
+        if(UI::Clicked(m_scene, m_club.soft.body)) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            api.ChangeScene(std::make_unique<ClubScene>());
             return;
         }
         if(watch) {

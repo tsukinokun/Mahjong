@@ -6,7 +6,7 @@
 //! 本番の3Dモデルに替えるときは、React・PlayDiscard・LookToward の口を残して中身を差し替える。
 //-------------------------------------------------------------
 #pragma once
-#include "Character/Characters.hpp"
+#include "Character/Tell.hpp"
 
 #include <Tsukino/Core/ECS/Entity/Entity.hpp>
 #include <hlsl++.h>
@@ -26,6 +26,7 @@ namespace Mahjong::View {
         Happy,        //!< 目を細めて、手を上げて跳ねる
         Sad,          //!< うつむく
         Surprised,    //!< 目を丸くして跳ぶ
+        Relaxed,      //!< 目を細めて、ゆっくり左右に揺れる
     };
 
     class Mascot {
@@ -43,10 +44,13 @@ namespace Mahjong::View {
         //! seconds の間その気分になり、終わったらふだんに戻る
         void React(Mood mood, float seconds);
         void ResetMood();
+        Mood CurrentMood() const { return m_mood; }
         //! 右手を伸ばして牌を河へ置く
         void PlayDiscard();
         //! 口を動かして話す
         void Talk(float seconds) { m_talk = seconds; }
+        //! くせを見せる（打牌の手が戻るころに始まる。話している途中なら話をやめる）
+        void ShowTell(Character::TellKind kind, float seconds);
         //! その席の人のほうを見る（自分か -1 なら卓の真ん中）
         void LookToward(int seat);
         //! 首の向きを直接決める（ラジアン。正で本人の右）
@@ -87,6 +91,9 @@ namespace Mahjong::View {
         Mood  m_mood       = Mood::Neutral;
         float m_moodTime   = 0.0f;     // 今の気分になってから
         float m_moodLeft   = 0.0f;
+        Character::TellKind m_tell = Character::TellKind::EarTwitch;
+        float m_tellTime   = 0.0f;     // くせが始まってから（負なら始まる前）
+        float m_tellLength = 0.0f;     // 0 なら出していない
         float m_lookTarget = 0.0f;     // 首の向き（ラジアン）
         // 気分が変わっても急に飛ばないよう、なめらかに追う値
         float m_look  = 0.0f;

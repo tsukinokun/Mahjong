@@ -14,6 +14,7 @@
 #include "Debug/ClickScript.hpp"
 #include "Game/AutoPlay.hpp"
 #include "Game/Settings.hpp"
+#include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/SelectScene.hpp"
 #include "Scenes/StoryScene.hpp"
@@ -138,6 +139,8 @@ int main(int argc, char* argv[]) {
         settings.autoHuman = HasFlag(argc, argv, "--auto");
         settings.keepBond  = !settings.autoHuman || HasFlag(argc, argv, "--keep");
         settings.cast      = user.cast;
+        settings.showTells = user.showTells;
+        settings.testTells = HasFlag(argc, argv, "--tells");    // 打牌のたびにくせを出す
         settings.rules     = user.ApplyTo(Mahjong::RuleConfig{});
         if(HasFlag(argc, argv, "--tonpuu")) {    // 東風戦（最終順位まで早く確かめるため）
             settings.rules.roundWindCount = 1;
@@ -147,6 +150,8 @@ int main(int argc, char* argv[]) {
         const int character = std::clamp(story / 10, 0, 5);
         const int episode   = std::clamp(story % 10, 1, 4) - 1;
         api.ChangeScene(std::make_unique<Mahjong::Scenes::StoryScene>(character, episode, HasFlag(argc, argv, "--auto")));
+    } else if(HasFlag(argc, argv, "--club")) {    // 部屋の飾り付けから始める
+        api.ChangeScene(std::make_unique<Mahjong::Scenes::ClubScene>());
     } else if(HasFlag(argc, argv, "--select")) {    // キャラ選択から始める（--auto で自動で進む）
         api.ChangeScene(std::make_unique<Mahjong::Scenes::SelectScene>(HasFlag(argc, argv, "--auto")));
     } else {

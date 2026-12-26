@@ -30,6 +30,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"むぐぐ……\n間に合わなかった", "今回は手が\n悪かっただけだ！"}},
                 {Cue::Mutter, {"どんどんいくぜ", "じっとしてるの\n苦手なんだよな", "こいこい……！"}},
                 {Cue::MatchWin, {"トップだ！\nオレが一番だぜ！", "もう1回やっても\nオレが勝つぜ！"}},
+                {Cue::Relax, {"ここ、落ちつくぜ……", "たまには\nのんびりも悪くないな"}},
             };
             return c;
         }
@@ -50,6 +51,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"無事に終われば\nじゅうぶんですよ", "守りきれました\nねえ"}},
                 {Cue::Mutter, {"ふむふむ……", "今日のおやつは\n何でしょうねえ", "あわてない、\nあわてない"}},
                 {Cue::MatchWin, {"おや、トップですか。\nうれしいですねえ", "守っていたら\n勝っていました"}},
+                {Cue::Relax, {"いいお部屋に\nなりましたねえ", "ずっと\nいたいですねえ"}},
             };
             return c;
         }
@@ -70,6 +72,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"ばらばら\nだったよぅ", "つぎ、つぎっ！"}},
                 {Cue::Mutter, {"ぴっぴぴー♪", "ねえねえ、\nあとで何するっ？", "どれにしよっかなっ"}},
                 {Cue::MatchWin, {"いちばんだーっ！\nぴーっ！", "みんな、\nまたあそぼうねっ"}},
+                {Cue::Relax, {"また来ちゃったっ！", "ここ、\nだいすきっ"}},
             };
             return c;
         }
@@ -90,6 +93,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"むりは\nしなかったよ", "次をがんばろうね"}},
                 {Cue::Mutter, {"うーん、\nこっちかな", "いい流れかな", "落ちついて、\nひとつずつ"}},
                 {Cue::MatchWin, {"みんなのおかげで\n楽しかったよ", "ふふ、\n今日は私の日だね"}},
+                {Cue::Relax, {"ふふ、\nいい時間だね", "なんだか\nほっとするね"}},
             };
             return c;
         }
@@ -110,6 +114,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"降りるのも\n計算のうちだ", "これで損は最小だ"}},
                 {Cue::Mutter, {"……3、4、\nのこり2枚か", "ふむ、\nこれは安全だな", "かき氷が\n食べたいな……"}},
                 {Cue::MatchWin, {"証明終わり。\nぼくの勝ちだ", "……うれしくなんて、\nいや、うれしいな"}},
+                {Cue::Relax, {"……わるくない\n部屋だ", "休むのも\n計算のうちだ"}},
             };
             return c;
         }
@@ -130,6 +135,7 @@ namespace Mahjong::Character {
                 {Cue::DrawNoten, {"すやすや……\nあ、おわったぁ？", "つぎは\n起きてるよぉ"}},
                 {Cue::Mutter, {"ひつじが1ぴき、\n2ひき……", "……はっ、\n寝てないよぉ", "ぽかぽかだねぇ"}},
                 {Cue::MatchWin, {"えへへぇ、\nいちばんだってぇ", "おいわいの\nおひるねだねぇ"}},
+                {Cue::Relax, {"ふわぁ……\nいいおへやぁ", "ここで\nおひるねするぅ"}},
             };
             return c;
         }

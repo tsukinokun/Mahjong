@@ -26,6 +26,7 @@ namespace Mahjong::Scenes {
     private:
         UI::SoftButton m_play;
         UI::SoftButton m_watch;
+        UI::SoftButton m_club;
         UI::SoftButton m_quit;
         UI::SoftButton m_settingsButton;
         UI::SettingsPanel  m_settingsPanel;

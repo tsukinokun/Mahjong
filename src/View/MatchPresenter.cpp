@@ -15,6 +15,7 @@ namespace Mahjong::View {
     namespace {
         constexpr float kRoundEndWaitHuman = 1.0f;    // その後は「次へ」を待つ
         constexpr std::uint32_t kSeatScarf[] = {0xF7A8B8, 0x9FDCC4, 0xFFD66B, 0xC6B5F0};    // UI::Theme::SeatColor と同じ色
+        constexpr float kTellSeconds       = 2.2f;
         constexpr float kDrawWait          = 2.2f;    // 流局のとき、結果画面の前にキャラの反応を見せる
         constexpr float kRoundEndWaitCpu   = 6.5f;    // 結果の演出を最後まで見せる
     }    // namespace
@@ -78,6 +79,10 @@ namespace Mahjong::View {
             m_bubbles[seat].Initialize(*m_scene, kEdges[seat], seat == 1 ? UI::SpeechBubble::Anchor::Right : UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(),
                                        entt::null, 34, 1300 + static_cast<std::uint32_t>(seat));
         }
+        m_tellKinds.clear();
+        for(const auto& info : characters) {
+            m_tellKinds.push_back(Character::TellOf(info.species));
+        }
         m_mascots.clear();
         if(!characters.empty()) {
             m_hud.SetOwnFace(characters[0].id);
@@ -89,6 +94,23 @@ namespace Mahjong::View {
                 m_mascots.back()->SitAt(seat);
             }
         }
+    }
+
+    void MatchPresenter::EnableTells(std::uint64_t seed, const std::vector<bool>& relaxed, bool always) {
+        m_tells = true;
+        m_tellDice.Reset(seed, relaxed);
+        m_tellDice.SetAlways(always);
+    }
+
+    void MatchPresenter::MaybeTell(int seat, const Round& round) {
+        if(!m_tells || seat == m_humanSeat || !m_mascots[seat] || !m_tellDice.RollAfterDiscard(round, seat)) {
+            return;
+        }
+        m_mascots[seat]->ShowTell(m_tellKinds[seat], kTellSeconds);
+        // くせを優先して、その子のひとりごとはやめる
+        std::erase_if(m_speeches, [seat](const Character::Speech& s) { return s.seat == seat; });
+        m_bubbles[seat].Hide();
+        Tsukino::Core::Log::Info("Tell: " + m_names[seat]);
     }
 
     void MatchPresenter::ReactCharacters(const Event& e, const Round& round) {
@@ -186,6 +208,9 @@ namespace Mahjong::View {
             ClearSpeeches();
         }
         Say(m_dialogue.OnEvent(e, round));
+        if(e.type == EventType::Discard && !e.riichi) {
+            MaybeTell(e.seat, round);
+        }
         m_hud.Refresh(match, round, e.seat);
         return wait;
     }
@@ -228,6 +253,11 @@ namespace Mahjong::View {
         Tsukino::Core::Log::Info(match.RoundName() + ": " + Game::DescribeRound(round));
         ClearSpeeches();
         m_result.ShowRound(match, round, m_resultNames, m_humanSeat >= 0, m_dialogue.WinnerQuote(round));
+        for(const WinRecord& w : round.Result().wins) {
+            if(w.seat == m_humanSeat) {
+                m_result.ShowSouvenir(Game::SouvenirOf(w.result), w.result.yakuman > 0 ? "役満の記念品も！" : "おみやげ");
+            }
+        }
         m_hud.Refresh(match, round, -1);
         return m_humanSeat >= 0 ? kRoundEndWaitHuman : kRoundEndWaitCpu;
     }

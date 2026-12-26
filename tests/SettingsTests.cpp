@@ -21,10 +21,11 @@ TEST(Settings_RoundTrip) {
     saved.volume    = 1;
     saved.redFives  = false;
     saved.tonpuusen = true;
+    saved.showTells = false;
     saved.cast      = {4, 5, 0, 3};
     CHECK(SaveSettings(saved, TempPath()));
     const UserSettings loaded = LoadSettings(TempPath());
-    CHECK(loaded.speed == 2 && loaded.volume == 1 && !loaded.redFives && loaded.tonpuusen && loaded.openTanyao);
+    CHECK(loaded.speed == 2 && loaded.volume == 1 && !loaded.redFives && loaded.tonpuusen && !loaded.showTells && loaded.openTanyao);
     CHECK(loaded.cast == saved.cast);
 }
 

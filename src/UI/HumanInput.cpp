@@ -513,6 +513,10 @@ namespace Mahjong::UI {
             return;
         }
         m_waitKey = key;
+        if(driver.GetMatch().RoundsPlayed() != m_waitRound) {    // 前の局の待ちを持ち越さない（親は14枚から始まる）
+            m_waitRound   = driver.GetMatch().RoundsPlayed();
+            m_waitCurrent = WaitView{};
+        }
 
         if(hovered != nullptr) {
             ShowWaits(ComputeWaits(driver, hovered));

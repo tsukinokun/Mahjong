@@ -10,6 +10,7 @@
 #include "Character/Story.hpp"
 #include "Game/Friendship.hpp"
 #include "Game/Settings.hpp"
+#include "UI/RequestCard.hpp"
 #include "UI/SpeechBubble.hpp"
 #include "UI/UiKit.hpp"
 #include "View/Mascot.hpp"
@@ -103,6 +104,7 @@ namespace Mahjong::Scenes {
         Tsukino::ECS::Entity                       m_kindText{entt::null};
         Tsukino::ECS::Entity                       m_personalityText{entt::null};
         Tsukino::ECS::Entity                       m_likesText{entt::null};
+        Tsukino::ECS::Entity                       m_tellText{entt::null};
         std::array<Trait, 3>                       m_traits{};
         UI::SoftButton                             m_choose;
         UI::Soft                                   m_friendHeart;
@@ -118,6 +120,7 @@ namespace Mahjong::Scenes {
         std::array<UI::Soft, kRivals>              m_slots{};
         std::array<Tsukino::ECS::Entity, kRivals>  m_slotTexts{};
         UI::SoftButton                             m_random;
+        UI::RequestCard                            m_request;    // きょうのお願い（相手を選ぶ段で出す）
         UI::SoftButton                             m_start;
         std::array<UI::SpeechBubble, kRivals>      m_bubbles;       // 2段目（舞台の左から）
         UI::SpeechBubble                           m_playerBubble;    // 1段目

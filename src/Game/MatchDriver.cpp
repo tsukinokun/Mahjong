@@ -99,6 +99,7 @@ namespace Mahjong::Game {
                 }
                 Round& round = m_match.CurrentRound();
                 if(round.IsFinished()) {
+                    m_tally.AddRound(round.Result(), m_humanSeat);
                     m_wait      = m_presenter.PresentRoundEnd(m_match, round) / m_speed;
                     m_state     = State::RoundEnd;
                     m_confirmed = false;
@@ -141,6 +142,11 @@ namespace Mahjong::Game {
                 }
                 m_match.FinishRound();
                 if(m_match.IsFinished()) {
+                    for(const Standing& s : m_match.Standings()) {
+                        if(s.seat == m_humanSeat) {
+                            m_tally.Finish(s.rank);
+                        }
+                    }
                     m_presenter.PresentMatchEnd(m_match);
                     m_state = State::Finished;
                 } else {

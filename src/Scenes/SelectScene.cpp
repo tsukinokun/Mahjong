@@ -4,6 +4,9 @@
 //-------------------------------------------------------------
 #include "Scenes/SelectScene.hpp"
 
+#include "Character/Tell.hpp"
+#include "Game/Clubhouse.hpp"
+
 #include "AI/CpuPlayer.hpp"
 #include "Scenes/GameScene.hpp"
 #include "Scenes/StoryScene.hpp"
@@ -78,6 +81,8 @@ namespace Mahjong::Scenes {
         m_start = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "対局へ！", float2(1176, 494), float2(188, 72), UI::Theme::Sakura(), entt::null, 20, 0.76f);
         UI::Motion::Idle(registry, m_start.soft.body, Tilted(UI::Motion::Bouncy(), 2.0f), 4003);
 
+        m_request = UI::MakeRequestCard(m_scene, Game::Clubhouse::Load().CurrentRequest(), float2(1054, 38), true, 20);
+
         ShowPlayerStep();
         if(m_storyCharacter >= 0) {    // おはなしを読んで戻ってきた
             ShowStories();
@@ -121,18 +126,24 @@ namespace Mahjong::Scenes {
         m_nameText   = UI::MakeLabel(m_scene, "", float2(0, -3), float2(236, 70), 0.95f, m_nameRibbon.body, 16);
         UI::Motion::Idle(registry, m_nameRibbon.body, Tilted(UI::Motion::Bouncy(), -2.5f), 4041);
         m_kindText        = UI::MakeLabel(m_scene, "", float2(90, -160), float2(220, 40), 0.56f, body, 14);
-        m_personalityText = UI::MakeLabel(m_scene, "", float2(0, -88), float2(560, 64), 0.56f, body, 14);
+        m_personalityText = UI::MakeLabel(m_scene, "", float2(0, -98), float2(560, 64), 0.56f, body, 14);
 
         // 好きなもの（肉球の見出し）
-        const auto paw = UI::MakeSoft(m_scene, UI::Skin::Paw, float2(-258, -26), float2(34, 35), UI::Theme::Hiyoko(), body, 13);
+        const auto paw = UI::MakeSoft(m_scene, UI::Skin::Paw, float2(-258, -46), float2(34, 35), UI::Theme::Hiyoko(), body, 13);
         UI::Motion::Idle(registry, paw.body, Tilted(UI::Motion::Bouncy(), -12.0f), 4042);
-        UI::MakeLabel(m_scene, "好きなもの", float2(-178, -26), float2(130, 36), 0.5f, body, 14);
-        m_likesText = UI::MakeLabel(m_scene, "", float2(80, -26), float2(380, 36), 0.54f, body, 14);
+        UI::MakeLabel(m_scene, "好きなもの", float2(-178, -46), float2(130, 36), 0.5f, body, 14);
+        m_likesText = UI::MakeLabel(m_scene, "", float2(80, -46), float2(380, 36), 0.54f, body, 14);
+
+        // くせノート（仲良くなると分かる）
+        const auto note = UI::MakeSoft(m_scene, UI::Skin::Star, float2(-258, -8), float2(34, 35), UI::Theme::Hiyoko(), body, 13);
+        UI::Motion::Idle(registry, note.body, Tilted(UI::Motion::Bouncy(), 10.0f), 4047);
+        UI::MakeLabel(m_scene, "くせ", float2(-178, -8), float2(130, 36), 0.5f, body, 14);
+        m_tellText = UI::MakeLabel(m_scene, "", float2(80, -8), float2(400, 36), 0.5f, body, 14);
 
         // 打ち方（ハートの数）
         static const char* kTraitNames[] = {"攻め気", "鳴き", "リーチ"};
         for(int row = 0; row < 3; ++row) {
-            const float y = 22.0f + 40.0f * static_cast<float>(row);
+            const float y = 32.0f + 36.0f * static_cast<float>(row);
             UI::MakeLabel(m_scene, kTraitNames[row], float2(-178, y), float2(130, 36), 0.5f, body, 14);
             for(int i = 0; i < kHearts; ++i) {
                 auto& heart = m_traits[row].hearts[i];
@@ -141,9 +152,9 @@ namespace Mahjong::Scenes {
             }
         }
         // 仲良しレベル（大きなハートの中の数字）
-        m_friendHeart = UI::MakeSoft(m_scene, UI::Skin::Heart, float2(222, 44), float2(104, 108), UI::Theme::Sakura(), body, 13);
+        m_friendHeart = UI::MakeSoft(m_scene, UI::Skin::Heart, float2(222, 62), float2(92, 96), UI::Theme::Sakura(), body, 13);
         m_friendLevel = UI::MakeLabel(m_scene, "", float2(0, -6), float2(90, 80), 1.1f, m_friendHeart.body, 16);
-        m_friendNext  = UI::MakeLabel(m_scene, "", float2(222, 112), float2(180, 32), 0.46f, body, 14);
+        m_friendNext  = UI::MakeLabel(m_scene, "", float2(222, 119), float2(180, 28), 0.46f, body, 14);
         UI::Motion::Idle(registry, m_friendHeart.body, UI::Motion::Bouncy(), 4044);
         m_story = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "おはなし", float2(-130, 166), float2(210, 62), UI::Theme::Hiyoko(), body, 16, 0.66f);
         UI::Motion::Idle(registry, m_story.soft.body, Tilted(UI::Motion::Bouncy(), -1.5f), 4045);
@@ -185,6 +196,7 @@ namespace Mahjong::Scenes {
         UI::SetText(m_scene, m_headingText, "だれで打つ？");
         UI::SetVisible(m_scene, m_profile.node, true);
         UI::SetVisible(m_scene, m_random.soft.node, false);
+        UI::SetVisible(m_scene, m_request.soft.node, false);
         UI::SetVisible(m_scene, m_start.soft.node, false);
         for(int i = 0; i < kRivals; ++i) {
             UI::SetVisible(m_scene, m_slots[i].node, false);
@@ -228,6 +240,8 @@ namespace Mahjong::Scenes {
             UI::Motion::PopIn(registry, m_slots[i].body, 0.08f * static_cast<float>(i));
         }
         UI::Motion::PopIn(registry, m_random.soft.body);
+        UI::SetVisible(m_scene, m_request.soft.node, true);
+        UI::Motion::PopIn(registry, m_request.soft.body, 0.2f);
         RefreshStage();
         RefreshCards();
     }
@@ -244,6 +258,7 @@ namespace Mahjong::Scenes {
         UI::SetText(m_scene, m_kindText, info.kind);
         UI::SetText(m_scene, m_personalityText, info.personality);
         UI::SetText(m_scene, m_likesText, info.likes);
+        UI::SetText(m_scene, m_tellText, m_book.Level(info.id) >= Character::kTellNoteLevel ? Character::TellNote(info.species) : "？？？（仲良しレベル" + std::to_string(Character::kTellNoteLevel) + "で分かるよ）");
 
         const AI::CpuProfile profile  = AI::DefaultProfiles()[index];
         const float          values[] = {profile.aggression, profile.callTendency, profile.riichiTendency};
@@ -388,6 +403,7 @@ namespace Mahjong::Scenes {
         settings.speed     = m_user.SpeedScale();
         settings.rules     = m_user.ApplyTo(RuleConfig{});
         settings.cast      = m_user.cast;
+        settings.showTells = m_user.showTells;
         settings.autoHuman = m_autoPlay;
         settings.keepBond  = !m_autoPlay;
         api.ChangeScene(std::make_unique<GameScene>(settings));

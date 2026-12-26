@@ -26,7 +26,7 @@ namespace Mahjong::UI {
         const hlslpp::float2 kTagPos[kMaxPlayers] = {
             hlslpp::float2(262.0f, 562.0f),
             hlslpp::float2(1118.0f, 412.0f),
-            hlslpp::float2(440.0f, 176.0f),
+            hlslpp::float2(440.0f, 222.0f),
             hlslpp::float2(166.0f, 392.0f),
         };
         const hlslpp::float2 kTagSize(250.0f, 54.0f);

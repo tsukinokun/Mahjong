@@ -30,6 +30,8 @@ namespace Mahjong::View {
         void SetNames(const std::vector<std::string>& names);
         //! 席にキャラクターを座らせる（席の順。席0 はカメラの位置なので体は置かない）
         void SetCharacters(const std::vector<Character::CharacterInfo>& characters, std::uint64_t seed);
+        //! くせ（読みのヒント）を出す。呼ばなければ出さない。relaxed は席の順で、好きな家具が部屋にあるか
+        void EnableTells(std::uint64_t seed, const std::vector<bool>& relaxed, bool always);
         //! 毎フレーム呼ぶ（HUD の数字の数え上げなど）
         void Update(float deltaTime);
 
@@ -47,6 +49,8 @@ namespace Mahjong::View {
         float PlaySoundAndCallout(const Event& e);
         //! 出来事に合わせてキャラクターを動かす
         void ReactCharacters(const Event& e, const Round& round);
+        //! 打牌した子のくせを出すか決める
+        void MaybeTell(int seat, const Round& round);
         void Say(const std::vector<Character::Speech>& speeches);
         void ClearSpeeches();
 
@@ -61,6 +65,9 @@ namespace Mahjong::View {
         std::vector<std::string>                    m_names;
         std::vector<std::string>                    m_resultNames;    // 結果画面用（人の席に「（あなた）」を付けたもの）
         std::vector<std::unique_ptr<Mascot>>        m_mascots;    // 添字は席（席0 は nullptr）
+        std::vector<Character::TellKind>            m_tellKinds;    // 添字は席
+        Character::TellDice                         m_tellDice;
+        bool                                        m_tells = false;
         Character::Dialogue                         m_dialogue;
         std::vector<Character::Speech>              m_speeches;    // これから話すもの（delay が残り秒数）
         std::vector<UI::SpeechBubble>               m_bubbles;     // 添字は席

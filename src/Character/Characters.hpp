@@ -28,6 +28,7 @@ namespace Mahjong::Character {
         DrawNoten,       //!< 流局でノーテン
         Mutter,          //!< 打牌のときのひとりごと
         MatchWin,        //!< 半荘でトップ
+        Relax,           //!< もふもふ荘の部屋でくつろいでいる
         Count,
     };
 

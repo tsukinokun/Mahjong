@@ -20,8 +20,8 @@ namespace Mahjong::UI {
         const hlslpp::float2 kPanelSize(780.0f, 600.0f);
         constexpr float      kLabelX   = -270.0f;
         constexpr float      kOptionX0 = -130.0f;    // 最初の選択肢の左端
-        constexpr float      kRowTop   = -170.0f;
-        constexpr float      kRowStep  = 66.0f;
+        constexpr float      kRowTop   = -182.0f;
+        constexpr float      kRowStep  = 60.0f;
     }    // namespace
 
     SettingsPanel::Row SettingsPanel::MakeRow(const std::string& label, float y, const std::vector<std::string>& options, const hlslpp::float4& color) {
@@ -81,6 +81,8 @@ namespace Mahjong::UI {
         y += kRowStep;
         m_tanyao = MakeRow("喰いタン", y, {"あり", "なし"}, Theme::Hiyoko());
         y += kRowStep;
+        m_tells = MakeRow("くせ", y, {"見せる", "見せない"}, Theme::Sakura());
+        y += kRowStep;
         m_length = MakeRow("対局", y, {"半荘戦", "東風戦"}, Theme::Lavender());
 
         m_close = MakeSoftButton(scene, Skin::Pill, "とじる", hlslpp::float2(0, 248), hlslpp::float2(200, 62), Theme::Mint(), m_panel.body, kSort + 6, 0.72f);
@@ -122,6 +124,7 @@ namespace Mahjong::UI {
         Select(m_motion, m_settings.calmMotion ? 1 : 0, false);
         Select(m_red, m_settings.redFives ? 0 : 1, false);
         Select(m_tanyao, m_settings.openTanyao ? 0 : 1, false);
+        Select(m_tells, m_settings.showTells ? 0 : 1, false);
         Select(m_length, m_settings.tonpuusen ? 1 : 0, false);
         RefreshVolume(false);
         SetVisible(*m_scene, m_root, true);
@@ -157,6 +160,7 @@ namespace Mahjong::UI {
         }
         if(rowClick(m_red)) m_settings.redFives = m_red.selected == 0;
         if(rowClick(m_tanyao)) m_settings.openTanyao = m_tanyao.selected == 0;
+        if(rowClick(m_tells)) m_settings.showTells = m_tells.selected == 0;
         if(rowClick(m_length)) m_settings.tonpuusen = m_length.selected == 1;
         const bool down = Clicked(*m_scene, m_volumeDown.soft.body);
         const bool up   = Clicked(*m_scene, m_volumeUp.soft.body);

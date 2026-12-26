@@ -95,6 +95,7 @@ namespace Mahjong::UI {
         WaitView                               m_waitShown;
         WaitView                               m_waitCurrent;    // 切る前（13 枚）の待ち
         std::string                            m_waitKey;
+        int                                    m_waitRound = -1;    // 待ちを数えた局
         int                                    m_buttonRows = 0;
         bool                                   m_waitVisible = false;
     };

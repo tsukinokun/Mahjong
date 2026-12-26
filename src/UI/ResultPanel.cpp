@@ -124,6 +124,23 @@ namespace Mahjong::UI {
         m_friendText = MakeLabel(scene, "", hlslpp::float2(28, -2), hlslpp::float2(270, 54), 0.5f, m_friend.body, kSort + 7);
         Motion::Idle(registry, m_friend.body, Motion::Bouncy(), 2031);
 
+        m_souvenir      = MakeSoft(scene, Skin::Pill, hlslpp::float2(286, 276), hlslpp::float2(340, 52), Theme::Milk(), body, kSort + 4);
+        const Soft tag  = MakeSoft(scene, Skin::Pill, hlslpp::float2(0, -28), hlslpp::float2(190, 30), Theme::Hiyoko(), m_souvenir.body, kSort + 9);
+        m_souvenirTitle = MakeLabel(scene, "", hlslpp::float2(0, -1), hlslpp::float2(186, 28), 0.38f, tag.body, kSort + 12);
+        for(auto& slot : m_souvenirSlots) {
+            slot.node = MakeNode(scene, hlslpp::float2(0, 0), m_souvenir.body);
+            for(int i = 0; i < Game::kMaterialCount; ++i) {
+                slot.icons[i] = MakeNode(scene, hlslpp::float2(-12, 3), slot.node);
+                MakeDecor(scene, std::string("Mat_") + Game::MaterialId(static_cast<Game::Material>(i)), hlslpp::float2(0, 0), hlslpp::float2(32, 32), hlslpp::float4(1, 1, 1, 1),
+                          slot.icons[i], kSort + 7);
+            }
+            slot.count = MakeLabel(scene, "", hlslpp::float2(14, 4), hlslpp::float2(36, 30), 0.48f, slot.node, kSort + 8);
+        }
+        Motion::Idle(registry, m_souvenir.body, Motion::Bouncy(), 2032);
+        m_request     = MakeSoft(scene, Skin::Pill, hlslpp::float2(0, 212), hlslpp::float2(640, 44), Theme::Milk(), body, kSort + 4);
+        m_requestText = MakeLabel(scene, "", hlslpp::float2(0, -2), hlslpp::float2(630, 42), 0.5f, m_request.body, kSort + 7);
+        Motion::Idle(registry, m_request.body, Motion::Gentle(), 2033);
+
         HideContents();
         SetVisible(scene, m_root, false);
     }
@@ -180,6 +197,8 @@ namespace Mahjong::UI {
         Motion::Hide(registry, m_header.body);
         Motion::Hide(registry, m_subText);
         Motion::Hide(registry, m_friend.body);
+        Motion::Hide(registry, m_souvenir.body);
+        Motion::Hide(registry, m_request.body);
         m_quote.Hide();
         for(auto& chip : m_hand) {
             Motion::Hide(registry, chip.soft.body);
@@ -557,6 +576,40 @@ namespace Mahjong::UI {
                 m_sounds->Play(View::Sfx::Riichi, 0.6f);
             }
         });
+    }
+
+    void ResultPanel::ShowSouvenir(const Game::Materials& materials, const std::string& title) {
+        std::vector<int> kinds;
+        for(int i = 0; i < Game::kMaterialCount; ++i) {
+            if(materials[i] > 0) {
+                kinds.push_back(i);
+            }
+        }
+        if(kinds.empty()) {
+            return;
+        }
+        const float step = 54.0f;
+        for(int s = 0; s < Game::kMaterialCount; ++s) {
+            const SouvenirSlot& slot  = m_souvenirSlots[s];
+            const bool          shown = s < static_cast<int>(kinds.size());
+            SetVisible(*m_scene, slot.node, shown);
+            if(!shown) {
+                continue;
+            }
+            SetPosition(*m_scene, slot.node, hlslpp::float2(step * (static_cast<float>(s) - static_cast<float>(kinds.size() - 1) * 0.5f), 0.0f));
+            for(int i = 0; i < Game::kMaterialCount; ++i) {
+                SetVisible(*m_scene, slot.icons[i], i == kinds[s]);
+            }
+            SetText(*m_scene, slot.count, "+" + std::to_string(materials[kinds[s]]));
+        }
+        SetText(*m_scene, m_souvenirTitle, title);
+        At(m_steps.empty() ? 0.0f : m_steps.back().at, [this]() { Pop(m_souvenir.node, m_souvenir.body, 0.2f); });
+    }
+
+    void ResultPanel::ShowRequest(const Game::Request& request, bool met) {
+        SetText(*m_scene, m_requestText, "お願い「" + request.goal + "」　" + (met ? "かなった！ ありがとう！" : "また、こんどね"));
+        SetSoftColor(*m_scene, m_request, met ? Theme::Mint() : Theme::Milk());
+        At(m_steps.empty() ? 0.0f : m_steps.back().at, [this, met]() { Pop(m_request.node, m_request.body, met ? 0.2f : 0.0f); });
     }
 
     void ResultPanel::Hide() {
