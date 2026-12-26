@@ -14,9 +14,9 @@ namespace Mahjong::UI {
         // 掛け声の中心（画面の UI 座標）。席0 が手前
         const hlslpp::float2 kCenter[kMaxPlayers] = {
             hlslpp::float2(640.0f, 470.0f),
-            hlslpp::float2(1010.0f, 262.0f),
-            hlslpp::float2(640.0f, 196.0f),
-            hlslpp::float2(270.0f, 262.0f),
+            hlslpp::float2(990.0f, 190.0f),
+            hlslpp::float2(815.0f, 100.0f),
+            hlslpp::float2(335.0f, 270.0f),
         };
         const hlslpp::float2 kBubble(230.0f, 132.0f);
         constexpr float      kTilt[kMaxPlayers] = {-3.0f, 4.0f, 2.5f, -4.0f};
@@ -29,7 +29,7 @@ namespace Mahjong::UI {
         auto& registry = scene.GetRegistry();
         for(int seat = 0; seat < playerCount; ++seat) {
             Slot& slot  = m_slots[seat];
-            slot.bubble = MakeSoft(scene, Skin::Bubble, kCenter[seat], kBubble, Theme::SeatColor(seat), entt::null, 40);
+            slot.bubble = MakeSoft(scene, seat == 1 ? Skin::BubbleRight : Skin::Bubble, kCenter[seat], kBubble, Theme::SeatColor(seat), entt::null, 40);
             // 吹き出しのしっぽの分だけ、文字を上へ
             slot.text = MakeLabel(scene, "", hlslpp::float2(4, -14), hlslpp::float2(kBubble.x - 20.0f, 80.0f), 1.35f, slot.bubble.body, 43);
             SetOutline(scene, slot.text, Theme::Milk(), 5.0f);

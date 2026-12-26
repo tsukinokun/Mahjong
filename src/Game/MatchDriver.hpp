@@ -32,7 +32,8 @@ namespace Mahjong::Game {
     class MatchDriver {
     public:
         //! humanSeat = 人が操作する席（-1 なら全員 CPU）
-        MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, IMatchPresenter& presenter);
+        //! profiles は席の順（人の席の分も要る）
+        MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, const std::vector<AI::CpuProfile>& profiles, IMatchPresenter& presenter);
 
         void Update(float deltaTime);
 

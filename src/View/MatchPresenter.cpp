@@ -5,6 +5,7 @@
 #include "View/MatchPresenter.hpp"
 
 #include "Game/ResultText.hpp"
+#include "UI/Theme.hpp"
 
 #include <Tsukino/Core/Log.hpp>
 
@@ -13,6 +14,8 @@
 namespace Mahjong::View {
     namespace {
         constexpr float kRoundEndWaitHuman = 1.0f;    // その後は「次へ」を待つ
+        constexpr std::uint32_t kSeatScarf[] = {0xF7A8B8, 0x9FDCC4, 0xFFD66B, 0xC6B5F0};    // UI::Theme::SeatColor と同じ色
+        constexpr float kDrawWait          = 2.2f;    // 流局のとき、結果画面の前にキャラの反応を見せる
         constexpr float kRoundEndWaitCpu   = 6.5f;    // 結果の演出を最後まで見せる
     }    // namespace
 
@@ -33,10 +36,122 @@ namespace Mahjong::View {
     void MatchPresenter::Update(float deltaTime) {
         m_hud.Update(deltaTime);
         m_result.Update(deltaTime);
+        for(auto& mascot : m_mascots) {
+            if(mascot) {
+                mascot->Update(deltaTime);
+            }
+        }
+        for(std::size_t i = 0; i < m_speeches.size();) {
+            Character::Speech& speech = m_speeches[i];
+            speech.delay -= deltaTime;
+            if(speech.delay > 0.0f) {
+                ++i;
+                continue;
+            }
+            const float seconds = UI::SpeechBubble::ReadingSeconds(speech.text);
+            m_bubbles[speech.seat].Show(speech.text, seconds);
+            if(m_mascots[speech.seat]) {
+                m_mascots[speech.seat]->Talk(std::min(seconds - 0.6f, 1.6f));
+            }
+            std::string line = speech.text;
+            std::replace(line.begin(), line.end(), '\n', ' ');
+            Tsukino::Core::Log::Info("Speech: " + m_names[speech.seat] + " " + line);
+            m_speeches.erase(m_speeches.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    }
+
+    void MatchPresenter::Say(const std::vector<Character::Speech>& speeches) { m_speeches.insert(m_speeches.end(), speeches.begin(), speeches.end()); }
+
+    void MatchPresenter::ClearSpeeches() {
+        m_speeches.clear();
+        for(auto& bubble : m_bubbles) {
+            bubble.Hide();
+        }
+    }
+
+    void MatchPresenter::SetCharacters(const std::vector<Character::CharacterInfo>& characters, std::uint64_t seed) {
+        // 吹き出しの端の位置。右の席だけ右端をそろえ、しっぽも右に付ける
+        const hlslpp::float2 kEdges[] = {hlslpp::float2(40, 466), hlslpp::float2(1085, 175), hlslpp::float2(712, 90), hlslpp::float2(215, 235)};
+        m_dialogue.SetCast(characters, m_humanSeat, seed);
+        m_bubbles.resize(characters.size());
+        for(int seat = 0; seat < static_cast<int>(characters.size()); ++seat) {
+            m_bubbles[seat].Initialize(*m_scene, kEdges[seat], seat == 1 ? UI::SpeechBubble::Anchor::Right : UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(),
+                                       entt::null, 34, 1300 + static_cast<std::uint32_t>(seat));
+        }
+        m_mascots.clear();
+        if(!characters.empty()) {
+            m_hud.SetOwnFace(characters[0].id);
+        }
+        for(int seat = 0; seat < static_cast<int>(characters.size()); ++seat) {
+            m_mascots.push_back(seat == 0 ? nullptr : std::make_unique<Mascot>());
+            if(m_mascots.back()) {
+                m_mascots.back()->Initialize(*m_scene, characters[seat], kSeatScarf[seat]);
+                m_mascots.back()->SitAt(seat);
+            }
+        }
+    }
+
+    void MatchPresenter::ReactCharacters(const Event& e, const Round& round) {
+        for(int seat = 0; seat < static_cast<int>(m_mascots.size()); ++seat) {
+            Mascot* mascot = m_mascots[seat].get();
+            // 手前の席は体が見えないので、名札の横の顔で表す
+            auto react = [&](Mood mood, float seconds) {
+                if(mascot != nullptr) {
+                    mascot->React(mood, seconds);
+                } else if(mood == Mood::Happy || mood == Mood::Sad) {
+                    m_hud.ShowOwnFace(mood == Mood::Happy ? UI::Hud::Face::Happy : UI::Hud::Face::Sad, seconds);
+                }
+            };
+            auto look = [&](int target) {
+                if(mascot != nullptr) {
+                    mascot->LookToward(target);
+                }
+            };
+            const bool self = seat == e.seat;
+            switch(e.type) {
+                case EventType::Draw:
+                    look(e.seat);
+                    if(self) {
+                        react(Mood::Thinking, 1.2f);
+                    }
+                    break;
+                case EventType::Discard:
+                    if(self) {
+                        if(mascot != nullptr) {
+                            mascot->PlayDiscard();
+                        }
+                        react(e.riichi ? Mood::Excited : Mood::Neutral, 1.6f);
+                    } else if(e.riichi) {
+                        look(e.seat);
+                        react(Mood::Surprised, 1.1f);
+                    }
+                    break;
+                case EventType::Call:
+                    look(self ? e.fromSeat : e.seat);
+                    if(self) {
+                        react(Mood::Excited, 1.2f);
+                    }
+                    break;
+                case EventType::Win: {
+                    const bool paid = !self && (seat == e.fromSeat || e.fromSeat < 0);
+                    // 喜ぶ・落ち込む顔は、見ている人（手前の席）に向ける
+                    look(self || paid ? 0 : e.seat);
+                    react(self ? Mood::Happy : paid ? Mood::Sad : Mood::Surprised, 6.0f);
+                    break;
+                }
+                case EventType::ExhaustiveDraw: react(round.Result().tenpai[seat] ? Mood::Happy : Mood::Sad, 3.0f); break;
+                case EventType::AbortiveDraw: react(Mood::Surprised, 2.0f); break;
+                default: break;
+            }
+        }
     }
 
     void MatchPresenter::SetNames(const std::vector<std::string>& names) {
-        m_names = names;
+        m_names       = names;
+        m_resultNames = names;
+        if(m_humanSeat >= 0) {
+            m_resultNames[m_humanSeat] += "（あなた）";
+        }
         m_hud.SetNames(names);
     }
 
@@ -45,7 +160,15 @@ namespace Mahjong::View {
         for(auto& seat : m_seats) {
             seat->BeginRound(round);
         }
+        for(auto& mascot : m_mascots) {
+            if(mascot) {
+                mascot->ResetMood();
+                mascot->LookToward(round.Setup().dealer);
+            }
+        }
         m_result.Hide();
+        ClearSpeeches();
+        Say(m_dialogue.OnRoundStart(match));
         m_hud.Refresh(match, round, round.Setup().dealer);
     }
 
@@ -56,7 +179,13 @@ namespace Mahjong::View {
         } else {
             wait = m_table.Animate(e, round);
         }
+        ReactCharacters(e, round);
         wait = std::max(wait, PlaySoundAndCallout(e));
+        // 掛け声・和了・流局では、前の話を切り上げる
+        if(e.riichi || e.type == EventType::Call || e.type == EventType::Win || e.type == EventType::ExhaustiveDraw) {
+            ClearSpeeches();
+        }
+        Say(m_dialogue.OnEvent(e, round));
         m_hud.Refresh(match, round, e.seat);
         return wait;
     }
@@ -85,18 +214,20 @@ namespace Mahjong::View {
                 return 0.6f;
             }
             case EventType::Win:
+                Tsukino::Core::Log::Info("Callout: " + m_names[e.seat] + (e.fromSeat >= 0 ? " ロン" : " ツモ"));
                 m_sounds.Play(Sfx::Win, 0.8f);
                 m_callout.Show(e.seat, e.fromSeat >= 0 ? "ロン" : "ツモ", UI::CalloutKind::Win);
-                return 1.4f;
+                return 2.1f;    // 放銃した人のひとことまで見せる
             case EventType::ExhaustiveDraw:
-            case EventType::AbortiveDraw: m_sounds.Play(Sfx::RoundDraw, 0.7f); return 0.0f;
+            case EventType::AbortiveDraw: m_sounds.Play(Sfx::RoundDraw, 0.7f); return kDrawWait;
             default: return 0.0f;
         }
     }
 
     float MatchPresenter::PresentRoundEnd(const Match& match, const Round& round) {
         Tsukino::Core::Log::Info(match.RoundName() + ": " + Game::DescribeRound(round));
-        m_result.ShowRound(match, round, m_names, m_humanSeat >= 0);
+        ClearSpeeches();
+        m_result.ShowRound(match, round, m_resultNames, m_humanSeat >= 0, m_dialogue.WinnerQuote(round));
         m_hud.Refresh(match, round, -1);
         return m_humanSeat >= 0 ? kRoundEndWaitHuman : kRoundEndWaitCpu;
     }
@@ -107,6 +238,6 @@ namespace Mahjong::View {
             text += " / " + std::to_string(s.rank) + "位 " + m_names[s.seat] + " " + std::to_string(s.points);
         }
         Tsukino::Core::Log::Info(text);
-        m_result.ShowStandings(match, m_names);
+        m_result.ShowStandings(match, m_resultNames, m_dialogue.ChampionQuote(match));
     }
 }    // namespace Mahjong::View

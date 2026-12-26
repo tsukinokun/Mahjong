@@ -16,6 +16,15 @@ namespace Mahjong::View {
         constexpr float kRiverZ     = -0.085f;    // 河の1行目の奥の端
         constexpr float kMeldZ      = -0.39f;
 
+        // 自家の手牌と副露（画面の px。1280x720）
+        constexpr float kNearHandLeft   = 170.0f;
+        constexpr float kNearHandTile   = 63.0f;      // 牌の幅
+        constexpr float kNearHandStep   = 66.0f;      // 牌の間隔（すき間で1枚ずつ見分けやすくする）
+        constexpr float kNearMeldRight  = 1244.0f;
+        constexpr float kNearMeldTile   = 46.0f;
+        constexpr float kNearBottom     = 708.0f;     // 牌の下の端
+        constexpr float kFocal          = 869.117f;   // 画角 45 度（CameraComponent の既定）: 360 / tan(22.5 度)
+
         hlslpp::quaternion FacingRotation(TileFacing facing) {
             switch(facing) {
                 case TileFacing::FaceDown: return hlslpp::quaternion::rotation_z(kPi);
@@ -91,8 +100,29 @@ namespace Mahjong::View {
         return ToWorld(seat, hlslpp::float3(x, y, z), faceUp ? TileFacing::FaceUp : TileFacing::FaceDown);
     }
 
+    Pose TableLayout::NearPose(float screenX, float screenY, float tileWidth, TileFacing facing) const {
+        const float dy = Eye::TargetY - Eye::Y, dz = -Eye::Z;
+        const float len = std::sqrt(dy * dy + dz * dz);
+        const hlslpp::float3 forward(0.0f, dy / len, dz / len);
+        const hlslpp::float3 up(0.0f, dz / len, -dy / len);
+        const float depth = Dim::TileWidth * kFocal / tileWidth;    // 牌の表の面までの距離
+        const float unit  = depth / kFocal;                         // その距離での 1px の長さ
+        Pose        pose;
+        pose.position = hlslpp::float3(0.0f, Eye::Y, Eye::Z) + forward * (depth + Dim::TileThickness * 0.5f) +
+                        up * ((360.0f - screenY) * unit) + hlslpp::float3((screenX - 640.0f) * unit, 0.0f, 0.0f);
+        // 牌の表（+y）をカメラへ、絵柄の上（+z）を画面の上へ向ける
+        pose.rotation = Compose(hlslpp::quaternion::rotation_x(-std::acos(-dy / len)), FacingRotation(facing));
+        return pose;
+    }
+
     Pose TableLayout::HandPose(int seat, int index, int count, bool drawn, int meldCount, bool open) const {
         (void)meldCount;
+        if(seat == 0) {
+            const float scale = kNearHandTile / Dim::TileWidth;
+            const float gap   = drawn && index == count - 1 ? kDrawnGap * scale : 0.0f;
+            return NearPose(kNearHandLeft + kNearHandStep * (static_cast<float>(index) + 0.5f) + gap,
+                            kNearBottom - Dim::TileHeight * 0.5f * scale, kNearHandTile, TileFacing::FaceUp);
+        }
         float x = kHandStartX + Dim::TileWidth * (static_cast<float>(index) + 0.5f);
         if(drawn && index == count - 1) {
             x += kDrawnGap;
@@ -124,6 +154,10 @@ namespace Mahjong::View {
             z += Dim::TileWidth;
         }
         const TileFacing facing = sideways ? TileFacing::Sideways : faceDown ? TileFacing::FaceDown : TileFacing::FaceUp;
+        if(seat == 0) {
+            const float scale = kNearMeldTile / Dim::TileWidth;
+            return NearPose(kNearMeldRight + (leftX + width * 0.5f - MeldRightEdge) * scale, kNearBottom - (z - near) * scale, kNearMeldTile, facing);
+        }
         return ToWorld(seat, hlslpp::float3(leftX + width * 0.5f, FacingHeight(facing), z), facing);
     }
 

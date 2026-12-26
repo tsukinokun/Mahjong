@@ -5,6 +5,7 @@
 #pragma once
 #include "Mahjong/RuleConfig.hpp"
 
+#include <array>
 #include <string>
 
 namespace Mahjong::Game {
@@ -16,6 +17,8 @@ namespace Mahjong::Game {
         bool openTanyao  = true;    //!< 喰いタン
         bool tonpuusen   = false;   //!< 東風戦（false なら半荘戦）
 
+        std::array<int, 4> cast = {3, 0, 1, 2};    //!< 顔ぶれ（Character::AllCharacters() の番号。先頭が自分のキャラ、続いて相手3人）
+
         //! 演出の速さの倍率
         float SpeedScale() const;
         //! 効果音の音量の倍率（0〜1）
@@ -25,6 +28,9 @@ namespace Mahjong::Game {
         //! ルールに反映する
         RuleConfig ApplyTo(RuleConfig rules) const;
     };
+
+    //! 顔ぶれが正しいか（番号が範囲内で、同じ子がいない）
+    bool IsValidCast(const std::array<int, 4>& cast);
 
     //! 読み込む（無ければ既定値）
     UserSettings LoadSettings(const std::string& path = "Saved/Settings.ini");

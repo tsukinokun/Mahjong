@@ -1,0 +1,39 @@
+//-------------------------------------------------------------
+//! @file    SettingsTests.cpp
+//! @brief   設定の保存と読み込みのテスト
+//-------------------------------------------------------------
+#include "Game/Settings.hpp"
+
+#include <Tsukino/Core/Testing/UnitTest.hpp>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace Mahjong::Game;
+
+namespace {
+    std::string TempPath() { return (std::filesystem::temp_directory_path() / "MahjongSettingsTest" / "Settings.ini").string(); }
+}    // namespace
+
+TEST(Settings_RoundTrip) {
+    UserSettings saved;
+    saved.speed     = 2;
+    saved.volume    = 1;
+    saved.redFives  = false;
+    saved.tonpuusen = true;
+    saved.cast      = {4, 5, 0, 3};
+    CHECK(SaveSettings(saved, TempPath()));
+    const UserSettings loaded = LoadSettings(TempPath());
+    CHECK(loaded.speed == 2 && loaded.volume == 1 && !loaded.redFives && loaded.tonpuusen && loaded.openTanyao);
+    CHECK(loaded.cast == saved.cast);
+}
+
+TEST(Settings_BrokenCastFallsBack) {
+    CHECK(!IsValidCast({0, 1, 2, 2}));
+    CHECK(!IsValidCast({0, 1, 2, 99}));
+    for(const char* cast : {"1 1 2 3", "0 1 2", "0 1 2 99", "abc"}) {
+        CHECK(SaveSettings(UserSettings{}, TempPath()));
+        std::ofstream(TempPath(), std::ios::app) << "cast=" << cast << "\n";
+        CHECK(LoadSettings(TempPath()).cast == UserSettings{}.cast);
+    }
+}

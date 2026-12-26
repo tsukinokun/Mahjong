@@ -26,7 +26,7 @@ namespace Mahjong::UI {
 
         // ボタンの並び（右下から左へ、3 つで次の段へ上がる）
         constexpr float kButtonRight  = 1252.0f;
-        constexpr float kButtonBottom = 618.0f;
+        constexpr float kButtonBottom = 554.0f;
         constexpr float kButtonGap    = 14.0f;
         constexpr float kRowStep      = 78.0f;
         constexpr int   kPerRow       = 3;
@@ -34,9 +34,12 @@ namespace Mahjong::UI {
         const hlslpp::float2 kWideSize(168.0f, 58.0f);
         const hlslpp::float2 kWinSize(176.0f, 74.0f);
 
-        // 待ちの表示（左下。左の端をそろえる）
-        constexpr float kWaitLeft   = 22.0f;
-        constexpr float kWaitY      = 606.0f;
+        // 手番の札（手牌の上）
+        const hlslpp::float2 kNotePos(700.0f, 566.0f);
+
+        // 待ちの表示（自分の名札の右。左の端をそろえる）
+        constexpr float kWaitLeft   = 412.0f;
+        constexpr float kWaitY      = 544.0f;
         constexpr float kWaitHeight = 112.0f;
         constexpr float kWaitStep   = 48.0f;
         constexpr float kWaitChipH  = 50.0f;
@@ -140,7 +143,7 @@ namespace Mahjong::UI {
             SetVisible(scene, button.soft.node, false);
         }
 
-        m_note     = MakeSoft(scene, Skin::Pill, hlslpp::float2(640, 506), hlslpp::float2(196, 46), Theme::Hiyoko(), entt::null, 36);
+        m_note     = MakeSoft(scene, Skin::Pill, kNotePos, hlslpp::float2(196, 46), Theme::Hiyoko(), entt::null, 36);
         m_noteText = MakeLabel(scene, "", hlslpp::float2(0, -2), hlslpp::float2(196, 46), 0.52f, m_note.body, 38);
         Motion::Idle(registry, m_note.body, Motion::Bouncy(), 1200);
         Motion::Hide(registry, m_note.body);
@@ -310,7 +313,7 @@ namespace Mahjong::UI {
         if(hasTsumo) {
             ShowNote("ツモれるよ！", Theme::Ichigo(), hlslpp::float2(1150, noteY), 0.0f);
         } else if(m_selfTurn) {
-            ShowNote("あなたの番", Theme::Hiyoko(), hlslpp::float2(640, 506), 0.9f);
+            ShowNote("あなたの番", Theme::Hiyoko(), kNotePos, 0.9f);
         } else if(!m_buttonActions.empty()) {
             ShowNote(hasRon ? "ロンできるよ！" : "鳴けるよ", hasRon ? Theme::Ichigo() : Theme::Mint(), hlslpp::float2(1150, noteY), 0.0f);
         }
@@ -371,13 +374,14 @@ namespace Mahjong::UI {
                 SetVisible(*m_scene, m_marks[i].node, false);
                 continue;
             }
-            // 立てた牌の表の四角（浮かせた分も含める）を画面へ写す
+            // 牌の表の面（少し寝ている）の四隅を画面へ写す。上は浮かせた分だけ余らせる
             const View::Pose     pose     = table.HandTilePose(seat, i);
             const float          hw       = View::Dim::TileWidth * 0.5f;
             const float          hh       = View::Dim::TileHeight * 0.5f;
-            const hlslpp::float3 topLeft  = pose.position + hlslpp::float3(-hw, hh + 0.012f, 0.0f);
-            const hlslpp::float3 botRight = pose.position + hlslpp::float3(hw, -hh, 0.0f);
-            const hlslpp::float3 above    = pose.position + hlslpp::float3(0.0f, hh, 0.0f);
+            const float          ht       = View::Dim::TileThickness * 0.5f;
+            const hlslpp::float3 topLeft  = pose.position + View::Rotate(pose.rotation, hlslpp::float3(-hw, ht, hh + 0.012f));
+            const hlslpp::float3 botRight = pose.position + View::Rotate(pose.rotation, hlslpp::float3(hw, ht, -hh));
+            const hlslpp::float3 above    = pose.position + View::Rotate(pose.rotation, hlslpp::float3(0.0f, ht, hh));
             hlslpp::float2       a, b, top;
             if(!Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, topLeft, kScreen, a) ||
                !Tsukino::BuiltIn::ECS::CameraUtility::WorldToScreenPoint(camera, botRight, kScreen, b) ||
@@ -548,7 +552,7 @@ namespace Mahjong::UI {
                 m_riichiMode = true;
                 SetText(*m_scene, m_buttons[i].label, "リーチ取消");
                 Motion::Bump(m_scene->GetRegistry(), m_buttons[i].soft.body, 0.15f);
-                ShowNote("切る牌をえらんでね", Theme::Hiyoko(), hlslpp::float2(640, 506), 1.6f);
+                ShowNote("切る牌をえらんでね", Theme::Hiyoko(), kNotePos, 1.6f);
                 RefreshDimming(driver, table);
             }
         }
@@ -614,7 +618,7 @@ namespace Mahjong::UI {
                 SetText(*m_scene, m_buttons[i].label, m_riichiMode ? "リーチ取消" : "リーチ");
                 Motion::Wiggle(m_scene->GetRegistry(), m_buttons[i].soft.body, 10.0f);
                 if(m_riichiMode) {
-                    ShowNote("切る牌をえらんでね", Theme::Hiyoko(), hlslpp::float2(640, 506), 1.6f);
+                    ShowNote("切る牌をえらんでね", Theme::Hiyoko(), kNotePos, 1.6f);
                 }
                 RefreshDimming(driver, table);
                 return;

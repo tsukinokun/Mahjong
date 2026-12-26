@@ -19,6 +19,13 @@ namespace Mahjong::View {
         inline constexpr float TableHalf     = 0.45f;     // 天板の半分の幅
     }    // namespace Dim
 
+    //! 対局のカメラ（自家の目線。向かいと左右のキャラの頭まで入る）。手前の手牌はこの画面に合わせて置く
+    namespace Eye {
+        inline constexpr float Y       = Dim::TableTop + 0.70f;
+        inline constexpr float Z       = -0.95f;
+        inline constexpr float TargetY = Dim::TableTop + 0.08f;    // 見る先（x = z = 0）
+    }    // namespace Eye
+
     //! 位置と向き
     struct Pose {
         hlslpp::float3     position = hlslpp::float3(0, 0, 0);
@@ -45,9 +52,11 @@ namespace Mahjong::View {
         //! 山の i 枚目（Wall::AllTiles の添字）。dealer の山の右端から時計回りに並ぶ
         Pose WallPose(int index, int tileCount, int dealer, bool faceUp) const;
         //! 手牌の i 枚目（count 枚中）。drawn なら最後の1枚を少し離す。open なら倒して見せる
+        //! 席0（自家）は卓に置かず、カメラのすぐ前に大きく並べる（open でも同じ場所）
         Pose HandPose(int seat, int index, int count, bool drawn, int meldCount, bool open) const;
         //! 河の i 枚目。sidewaysBefore = それより前の同じ行にある横向きの牌の数、sideways = この牌が横向きか
         Pose RiverPose(int seat, int index, int sidewaysBefore, bool sideways) const;
+        //! 席0 の副露は手牌の右に、手牌より少し小さく並べる
         //! 副露の牌1枚。leftX = 席の座標系での牌の左端。stacked = 加槓で横向きの牌の上に重ねる
         Pose MeldTilePose(int seat, float leftX, bool sideways, bool faceDown, bool stacked) const;
         //! 副露を並べ始める右端（席の座標系の x）
@@ -58,6 +67,9 @@ namespace Mahjong::View {
         int PlayerCount() const { return m_playerCount; }
 
     private:
+        //! カメラのすぐ前に、こちらを向けて置く。screen = 牌の中心の画面の位置（1280x720）、tileWidth = 画面での牌の幅
+        Pose NearPose(float screenX, float screenY, float tileWidth, TileFacing facing) const;
+
         int m_playerCount;
     };
 }    // namespace Mahjong::View

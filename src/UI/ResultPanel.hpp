@@ -8,6 +8,7 @@
 //-------------------------------------------------------------
 #pragma once
 #include "Mahjong/Match.hpp"
+#include "UI/SpeechBubble.hpp"
 #include "UI/Widgets.hpp"
 #include "View/SoundBank.hpp"
 
@@ -21,10 +22,13 @@ namespace Mahjong::UI {
     public:
         void Initialize(Tsukino::ECS::Scene& scene, const View::SoundBank* sounds);
 
+        //! quote は和了した人・トップの人のひとこと（空なら出さない）
         //! 局の結果。showButton なら「次へ」を出す
-        void ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton);
+        void ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote);
         //! 最終順位と「タイトルへ」
-        void ShowStandings(const Match& match, const std::vector<std::string>& names);
+        void ShowStandings(const Match& match, const std::vector<std::string>& names, const std::string& quote);
+        //! 最終順位に、自分のキャラとの仲良し度の札を足す（ShowStandings のすぐ後に呼ぶ）
+        void ShowFriendship(const std::string& characterId, const std::string& text, bool levelUp);
         void Hide();
         //! 毎フレーム呼ぶ（順に出す演出・数え上げ）
         void Update(float deltaTime);
@@ -50,6 +54,10 @@ namespace Mahjong::UI {
             Soft                 crown;
             CountUp              count;
         };
+        Soft                 m_friend;
+        Tsukino::ECS::Entity m_friendText{entt::null};
+        Tsukino::ECS::Entity m_friendFace{entt::null};
+
         struct Step {
             float                 at = 0.0f;
             std::function<void()> run;
@@ -73,6 +81,7 @@ namespace Mahjong::UI {
         Soft                 m_header;
         Tsukino::ECS::Entity m_headerText{entt::null};
         Tsukino::ECS::Entity m_subText{entt::null};
+        SpeechBubble         m_quote;
 
         std::array<TileChip, kMaxHand> m_hand{};
         Tsukino::ECS::Entity           m_handRow{entt::null};

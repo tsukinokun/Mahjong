@@ -7,6 +7,9 @@
 #include "UI/Callout.hpp"
 #include "UI/Hud.hpp"
 #include "UI/ResultPanel.hpp"
+#include "UI/SpeechBubble.hpp"
+#include "Character/Dialogue.hpp"
+#include "View/Mascot.hpp"
 #include "View/SeatPresenter.hpp"
 #include "View/SoundBank.hpp"
 #include "View/TableView.hpp"
@@ -25,6 +28,8 @@ namespace Mahjong::View {
         //! humanSeat >= 0 なら、局の結果で「次へ」を待つ
         void Initialize(Tsukino::ECS::Scene& scene, int playerCount, int humanSeat);
         void SetNames(const std::vector<std::string>& names);
+        //! 席にキャラクターを座らせる（席の順。席0 はカメラの位置なので体は置かない）
+        void SetCharacters(const std::vector<Character::CharacterInfo>& characters, std::uint64_t seed);
         //! 毎フレーム呼ぶ（HUD の数字の数え上げなど）
         void Update(float deltaTime);
 
@@ -40,6 +45,10 @@ namespace Mahjong::View {
     private:
         //! 出来事に合わせた効果音と掛け声。掛け声を見せる間の秒数を返す
         float PlaySoundAndCallout(const Event& e);
+        //! 出来事に合わせてキャラクターを動かす
+        void ReactCharacters(const Event& e, const Round& round);
+        void Say(const std::vector<Character::Speech>& speeches);
+        void ClearSpeeches();
 
         Tsukino::ECS::Scene*                      m_scene     = nullptr;
         int                                         m_humanSeat = -1;
@@ -50,5 +59,10 @@ namespace Mahjong::View {
         SoundBank                                   m_sounds;
         std::vector<std::unique_ptr<SeatPresenter>> m_seats;
         std::vector<std::string>                    m_names;
+        std::vector<std::string>                    m_resultNames;    // 結果画面用（人の席に「（あなた）」を付けたもの）
+        std::vector<std::unique_ptr<Mascot>>        m_mascots;    // 添字は席（席0 は nullptr）
+        Character::Dialogue                         m_dialogue;
+        std::vector<Character::Speech>              m_speeches;    // これから話すもの（delay が残り秒数）
+        std::vector<UI::SpeechBubble>               m_bubbles;     // 添字は席
     };
 }    // namespace Mahjong::View

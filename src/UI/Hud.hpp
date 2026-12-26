@@ -20,6 +20,11 @@ namespace Mahjong::UI {
     public:
         void Initialize(Tsukino::ECS::Scene& scene, int playerCount);
         void SetNames(const std::vector<std::string>& names);
+        //! 手前の席の子の顔（卓では体が見えないので、名札の横に出す）
+        void SetOwnFace(const std::string& characterId);
+        enum class Face { Normal, Happy, Sad };
+        //! seconds の間その表情にして、終わったらふだんの顔に戻す
+        void ShowOwnFace(Face face, float seconds);
         //! activeSeat = 今動いている席（-1 なら無し）
         void Refresh(const Match& match, const Round& round, int activeSeat);
         //! 毎フレーム呼ぶ（数字の数え上げ）
@@ -45,6 +50,11 @@ namespace Mahjong::UI {
         };
 
         void SetActive(int seat, bool active);
+        void SwitchFace(Face face);
+
+        Tsukino::ECS::Entity m_face{entt::null};         // 顔3枚の親（動かす）
+        Tsukino::ECS::Entity m_faces[3]{entt::null, entt::null, entt::null};
+        float                m_faceLeft = 0.0f;
 
         Tsukino::ECS::Scene* m_scene       = nullptr;
         int                  m_playerCount = 4;

@@ -4,6 +4,7 @@
     python Tools/gen_tile_faces.py
 
 出力: Assets/Textures/Tiles/TileAtlas.png（1024x1024、8列 x 5行のセル）
+      Assets/Textures/Tiles/TileGlow.png （同じ並び。表を明るく見せるための絵で、背は真っ黒）
 セルの並び（src/View/TileFactory.cpp と揃える）:
     0〜33  牌の種類（萬子1〜9, 筒子1〜9, 索子1〜9, 東南西北白發中）
     34〜36 赤5（萬子・筒子・索子）
@@ -18,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 FONT_PATH = ROOT / "External/TsukinoEngine/Tsukino.BuiltIn/Assets/Fonts/NotoSansCJKjp-Regular.otf"
 OUT_PATH = ROOT / "Assets/Textures/Tiles/TileAtlas.png"
+GLOW_PATH = ROOT / "Assets/Textures/Tiles/TileGlow.png"
 
 ATLAS = 1024
 COLS = 8
@@ -26,6 +28,7 @@ CELL_H = 172
 SCALE = 4  # 大きく描いて縮め、縁をなめらかにする
 
 IVORY = (246, 241, 226)
+WHITE = (255, 255, 255)
 BACK = (38, 84, 150)
 BLACK = (30, 30, 30)
 RED = (200, 30, 40)
@@ -129,10 +132,8 @@ def draw_honor(index):
     d = ImageDraw.Draw(img)
     chars = "東南西北白發中"
     if index == 4:
-        # 白: 青い枠だけ
-        s = SCALE
-        d.rectangle((24 * s, 30 * s, (CELL_W - 24) * s, (CELL_H - 30) * s), outline=BLUE, width=5 * s)
-        return img
+        # 白: 何も描かない真っ白な面
+        return new_cell(WHITE)
     color = {5: GREEN, 6: RED}.get(index, BLACK)
     text_center(d, CELL_W / 2, CELL_H / 2, chars[index], 86, color, stroke=3)
     return img
@@ -143,6 +144,28 @@ def draw_side():
     d = ImageDraw.Draw(img)
     d.rectangle((0, int(CELL_H * SCALE * 0.58), CELL_W * SCALE, CELL_H * SCALE), fill=BACK)
     return img
+
+
+def face_glow(cell):
+    """表の絵を少し暗くする（真っ白なところだけはそのまま残し、白がいちばん明るく見えるように）"""
+    return cell if cell.getextrema() == ((255, 255),) * 3 else cell.point(lambda v: int(v * 0.78))
+
+
+def draw_side_glow():
+    """側面は、牌の地の色の部分だけを少し明るくする"""
+    img = new_cell((0, 0, 0))
+    ImageDraw.Draw(img).rectangle((0, 0, CELL_W * SCALE, int(CELL_H * SCALE * 0.58)), fill=(105, 101, 92))
+    return img
+
+
+def save_atlas(cells, path, ground):
+    atlas = Image.new("RGB", (ATLAS, ATLAS), ground)
+    for i, cell in enumerate(cells):
+        small = cell.resize((CELL_W, CELL_H), Image.LANCZOS)
+        atlas.paste(small, ((i % COLS) * CELL_W, (i // COLS) * CELL_H))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atlas.save(path)
+    print(f"wrote {path.relative_to(ROOT)} ({len(cells)} cells)")
 
 
 def main():
@@ -159,13 +182,8 @@ def main():
     cells.append(new_cell(BACK))
     cells.append(draw_side())
 
-    atlas = Image.new("RGB", (ATLAS, ATLAS), IVORY)
-    for i, cell in enumerate(cells):
-        small = cell.resize((CELL_W, CELL_H), Image.LANCZOS)
-        atlas.paste(small, ((i % COLS) * CELL_W, (i // COLS) * CELL_H))
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    atlas.save(OUT_PATH)
-    print(f"wrote {OUT_PATH.relative_to(ROOT)} ({len(cells)} cells)")
+    save_atlas(cells, OUT_PATH, IVORY)
+    save_atlas([face_glow(c) for c in cells[:-2]] + [new_cell((0, 0, 0)), draw_side_glow()], GLOW_PATH, (0, 0, 0))
 
 
 if __name__ == "__main__":

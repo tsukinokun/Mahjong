@@ -39,13 +39,21 @@ namespace Mahjong::UI {
         struct SkinInfo {
             const char*    name;
             hlslpp::float4 border;
+            hlslpp::float2 texture;    // 画像の大きさ
         };
 
-        // Tools/gen_ui.py の帯の幅と揃える
-        const SkinInfo kSkins[] = {
-            {"Panel", hlslpp::float4(40, 40, 40, 52)},  {"Pill", hlslpp::float4(56, 54, 56, 58)}, {"Circle", hlslpp::float4(0, 0, 0, 0)},
-            {"Bubble", hlslpp::float4(72, 42, 42, 80)}, {"Cloud", hlslpp::float4(0, 0, 0, 0)},    {"Star", hlslpp::float4(0, 0, 0, 0)},
-            {"Heart", hlslpp::float4(0, 0, 0, 0)},      {"Paw", hlslpp::float4(0, 0, 0, 0)},
+        // Tools/gen_ui.py の大きさと帯の幅に揃える。並びは Skin と同じ
+        const hlslpp::float4 kNoSlice(0, 0, 0, 0);
+        const SkinInfo       kSkins[] = {
+            {"Panel", hlslpp::float4(40, 40, 40, 52), hlslpp::float2(128, 136)},
+            {"Pill", hlslpp::float4(56, 54, 56, 58), hlslpp::float2(160, 112)},
+            {"Circle", kNoSlice, hlslpp::float2(128, 136)},
+            {"Bubble", hlslpp::float4(72, 42, 42, 80), hlslpp::float2(160, 176)},
+            {"Cloud", kNoSlice, hlslpp::float2(320, 150)},
+            {"Star", kNoSlice, hlslpp::float2(112, 120)},
+            {"Heart", kNoSlice, hlslpp::float2(112, 116)},
+            {"Paw", kNoSlice, hlslpp::float2(112, 116)},
+            {"BubbleRight", hlslpp::float4(42, 42, 72, 80), hlslpp::float2(160, 176)},
         };
 
         std::string TexturePath(const std::string& file) { return "Assets/Textures/UI/" + file + ".png"; }
@@ -54,15 +62,15 @@ namespace Mahjong::UI {
             scene.GetRegistry().GetComponent<UIRectComponent>(entity).pivot = hlslpp::float2(0.5f, 0.5f);
         }
 
-        //! 9 スライスの帯を、小さく描くときは縮める（帯が四角に収まるように）
+        //! 画像より小さく描くときは、帯も真ん中も同じ割合で縮める。
+        //! 帯だけが残って真ん中がつぶれると、そこだけ強く縮小されて横線のにじみになる
+        float SliceScale(const hlslpp::float2& texture, const hlslpp::float2& size) {
+            return std::min({1.0f, float(size.x) / float(texture.x), float(size.y) / float(texture.y)});
+        }
+
         void ApplySlice(SpriteComponent& sprite, const SkinInfo& info, const hlslpp::float2& size) {
             sprite.sliceBorder = info.border;
-            const float w      = float(info.border.x + info.border.z);
-            const float h      = float(info.border.y + info.border.w);
-            if(w <= 0.0f || h <= 0.0f) {
-                return;
-            }
-            sprite.sliceScale = std::min({1.0f, float(size.x) / w, float(size.y) / h});
+            sprite.sliceScale  = SliceScale(info.texture, size);
         }
     }    // namespace
 
@@ -102,12 +110,13 @@ namespace Mahjong::UI {
         auto& registry = scene.GetRegistry();
         for(auto entity : {soft.body, soft.line}) {
             registry.GetComponent<UIRectComponent>(entity).size = size;
-            auto& sprite                                        = registry.GetComponent<SpriteComponent>(entity);
-            const hlslpp::float4 border                                 = sprite.sliceBorder;
-            const float  w                                      = float(border.x + border.z);
-            const float  h                                      = float(border.y + border.w);
-            if(w > 0.0f && h > 0.0f) {
-                sprite.sliceScale = std::min({1.0f, float(size.x) / w, float(size.y) / h});
+            auto& sprite = registry.GetComponent<SpriteComponent>(entity);
+            for(const SkinInfo& info : kSkins) {    // 帯の幅から画像を見分ける
+                if(float(info.border.x) == float(sprite.sliceBorder.x) && float(info.border.y) == float(sprite.sliceBorder.y) &&
+                   float(info.border.z) == float(sprite.sliceBorder.z) && float(info.border.w) == float(sprite.sliceBorder.w)) {
+                    sprite.sliceScale = SliceScale(info.texture, size);
+                    break;
+                }
             }
         }
     }

@@ -5,6 +5,7 @@
 #include "Scenes/TitleScene.hpp"
 
 #include "Scenes/GameScene.hpp"
+#include "Scenes/SelectScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
 #include "UI/Widgets.hpp"
@@ -184,11 +185,17 @@ namespace Mahjong::Scenes {
         }
         const bool play  = UI::Clicked(m_scene, m_play.soft.body);
         const bool watch = UI::Clicked(m_scene, m_watch.soft.body);
-        if(play || watch) {
+        if(play) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            api.ChangeScene(std::make_unique<SelectScene>());
+            return;
+        }
+        if(watch) {
             m_sounds.Play(View::Sfx::Button, 0.6f);
             GameSettings settings;
             settings.seed      = static_cast<std::uint64_t>(std::time(nullptr));
-            settings.humanSeat = play ? 0 : -1;
+            settings.humanSeat = -1;
+            settings.cast      = m_user.cast;
             settings.speed     = m_user.SpeedScale();
             settings.rules     = m_user.ApplyTo(RuleConfig{});
             api.ChangeScene(std::make_unique<GameScene>(settings));

@@ -29,7 +29,7 @@ namespace Mahjong::AI {
         float       riichiTendency = 0.9f;    // 聴牌したときにリーチする割合
     };
 
-    //! 既定の顔ぶれ（席1〜3の CPU 用）
+    //! キャラクターごとの打ち方（並びは Character::AllCharacters() と同じ）
     std::vector<CpuProfile> DefaultProfiles();
 
     class CpuPlayer {

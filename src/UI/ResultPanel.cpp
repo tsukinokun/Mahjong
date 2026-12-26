@@ -67,6 +67,7 @@ namespace Mahjong::UI {
         Motion::IdleStyle headerIdle = Motion::Bouncy();
         headerIdle.tiltDeg           = -1.5f;
         Motion::Idle(registry, m_header.body, headerIdle, 2001);
+        m_quote.Initialize(scene, hlslpp::float2(236, -240), SpeechBubble::Anchor::Left, Theme::Milk(), body, kSort + 12, 777);
         m_subText = MakeLabel(scene, "", hlslpp::float2(0, -208), hlslpp::float2(700, 34), 0.5f, body, kSort + 4);
 
         m_handRow = MakeNode(scene, hlslpp::float2(0, -146), body);
@@ -118,6 +119,10 @@ namespace Mahjong::UI {
 
         m_button = MakeSoftButton(scene, Skin::Pill, "次へ", hlslpp::float2(0, 272), hlslpp::float2(210, 62), Theme::Mint(), body, kSort + 14, 0.75f);
         Motion::Idle(registry, m_button.soft.body, Motion::Bouncy(), 2030);
+
+        m_friend     = MakeSoft(scene, Skin::Pill, hlslpp::float2(-290, 272), hlslpp::float2(336, 58), Theme::Sakura(), body, kSort + 4);
+        m_friendText = MakeLabel(scene, "", hlslpp::float2(28, -2), hlslpp::float2(270, 54), 0.5f, m_friend.body, kSort + 7);
+        Motion::Idle(registry, m_friend.body, Motion::Bouncy(), 2031);
 
         HideContents();
         SetVisible(scene, m_root, false);
@@ -174,6 +179,8 @@ namespace Mahjong::UI {
         auto& registry = m_scene->GetRegistry();
         Motion::Hide(registry, m_header.body);
         Motion::Hide(registry, m_subText);
+        Motion::Hide(registry, m_friend.body);
+        m_quote.Hide();
         for(auto& chip : m_hand) {
             Motion::Hide(registry, chip.soft.body);
         }
@@ -287,7 +294,7 @@ namespace Mahjong::UI {
     //-------------------------------------------------------------
     // 局の結果
     //-------------------------------------------------------------
-    void ResultPanel::ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton) {
+    void ResultPanel::ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote) {
         Begin();
         m_showButton       = showButton;
         auto&              registry = m_scene->GetRegistry();
@@ -308,6 +315,12 @@ namespace Mahjong::UI {
                     m_sounds->Play(View::Sfx::Win, 0.5f);
                 }
             });
+            if(!quote.empty()) {
+                At(t + 0.35f, [this, quote]() {
+                    m_quote.SetEdge(hlslpp::float2(236, -240));    // 見出しの右
+                    m_quote.Show(quote, 0.0f);
+                });
+            }
 
             // 手牌: 和了牌を除いて並べ、少し離して和了牌、そのあと副露
             std::vector<Tile>  tiles;
@@ -466,12 +479,12 @@ namespace Mahjong::UI {
     //-------------------------------------------------------------
     // 最終順位
     //-------------------------------------------------------------
-    void ResultPanel::ShowStandings(const Match& match, const std::vector<std::string>& names) {
+    void ResultPanel::ShowStandings(const Match& match, const std::vector<std::string>& names, const std::string& quote) {
         Begin();
         m_showButton = true;
         SetText(*m_scene, m_headerText, "終局！");
         SetSoftColor(*m_scene, m_header, Theme::Hiyoko());
-        SetText(*m_scene, m_subText, "おつかれさまでした");
+        SetText(*m_scene, m_subText, quote.empty() ? "おつかれさまでした" : "");
         At(0.15f, [this]() {
             Pop(m_header.node, m_header.body);
             Pop(entt::null, m_subText);
@@ -520,8 +533,30 @@ namespace Mahjong::UI {
                 }
             });
         }
+        if(!quote.empty()) {
+            At(0.6f + 0.55f * static_cast<float>(count), [this, quote]() {
+                m_quote.SetEdge(hlslpp::float2(-100, -160));    // 1位の札の上
+                m_quote.Show(quote, 0.0f);
+            });
+        }
         SetText(*m_scene, m_button.label, "タイトルへ");
         At(0.6f + 0.55f * static_cast<float>(count) + 0.4f, [this]() { Pop(m_button.soft.node, m_button.soft.body); });
+    }
+
+    void ResultPanel::ShowFriendship(const std::string& characterId, const std::string& text, bool levelUp) {
+        // 顔は対局ごとに1度だけ作る（半荘の終わりにしか呼ばれない）
+        if(m_friendFace == entt::null) {
+            m_friendFace = MakeDecor(*m_scene, "Face_" + characterId + "_Happy", hlslpp::float2(-134, -8), hlslpp::float2(78, 78), hlslpp::float4(1, 1, 1, 1), m_friend.body, kSort + 7);
+        }
+        SetText(*m_scene, m_friendText, text);
+        SetSoftColor(*m_scene, m_friend, levelUp ? Theme::Hiyoko() : Theme::Sakura());
+        Motion::Hide(m_scene->GetRegistry(), m_friend.body);
+        At(m_steps.empty() ? 0.0f : m_steps.back().at, [this, levelUp]() {
+            Pop(m_friend.node, m_friend.body, 0.2f);
+            if(levelUp && m_sounds != nullptr) {
+                m_sounds->Play(View::Sfx::Riichi, 0.6f);
+            }
+        });
     }
 
     void ResultPanel::Hide() {

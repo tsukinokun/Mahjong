@@ -6,10 +6,15 @@
 
 #include "View/TableLayout.hpp"
 
+#include <Tsukino/Engine/Asset/AssetManager.hpp>
+#include <Tsukino/Engine/Asset/Material/MaterialAsset.hpp>
+#include <Tsukino/Engine/Asset/Model/ModelAsset.hpp>
+#include <Tsukino/EngineIntegration/EngineContext.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 #include <Tsukino/GraphicsCommon/Material/MaterialData.hpp>
 #include <Tsukino/GraphicsCommon/Mesh/MeshBuilder.hpp>
 
+#include <memory>
 #include <string>
 
 using namespace Tsukino::EngineIntegration;
@@ -62,16 +67,28 @@ namespace Mahjong::View {
             Face(b, -Z, -Z, X, Y, side);
             return b.Build();
         }
+
+        //! CreateModelAsset は albedoMap しか読まないので、光らせる絵はできたマテリアルに直接つける
+        void SetGlowMap(Tsukino::ECS::Scene& scene, Tsukino::Asset::AssetHandle modelHandle) {
+            auto&      assets = *GetEngineContext(scene).assetManager;
+            const auto model  = std::dynamic_pointer_cast<Tsukino::Asset::ModelAsset>(assets.Get(modelHandle));
+            const auto glow   = LoadAsset(scene, "Assets/Textures/Tiles/TileGlow.png");
+            for(const auto& handle : model->materialHandles) {
+                std::dynamic_pointer_cast<Tsukino::Asset::MaterialAsset>(assets.Get(handle))->emissiveHandle = glow;
+            }
+        }
     }    // namespace
 
     void TileFactory::Build(Tsukino::ECS::Scene& scene) {
         MaterialData material;
         material.albedoMap = "Assets/Textures/Tiles/TileAtlas.png";
+        material.emissive  = hlslpp::float3(kFaceLight, kFaceLight, kFaceLight);
         material.roughness = 0.35f;
         material.specular  = 0.6f;
         for(int cell = 0; cell < kFaceCount; ++cell) {
             material.name = "Tile" + std::to_string(cell);
             m_faces[cell] = CreateModelAsset(scene, "Mahjong/Tile" + std::to_string(cell), BuildTileMesh(cell), material);
+            SetGlowMap(scene, m_faces[cell]);
         }
 
         MeshBuilder stick;

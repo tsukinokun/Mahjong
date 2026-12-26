@@ -12,16 +12,14 @@ namespace Mahjong::Game {
         constexpr float kResponseThinkTime = 0.15f;
     }    // namespace
 
-    MatchDriver::MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, IMatchPresenter& presenter)
+    MatchDriver::MatchDriver(const RuleConfig& rules, std::uint64_t seed, int humanSeat, const std::vector<AI::CpuProfile>& profiles, IMatchPresenter& presenter)
         : m_match(rules, seed)
         , m_humanSeat(humanSeat)
         , m_presenter(presenter) {
-        std::vector<AI::CpuProfile> profiles = AI::DefaultProfiles();
         for(int seat = 0; seat < rules.playerCount; ++seat) {
-            // 人の席は使わないが、席番号と添字をそろえるため作っておく
-            const AI::CpuProfile& profile = profiles[(seat + profiles.size() - 1) % profiles.size()];
-            m_cpus.emplace_back(profile, seed * 131 + static_cast<std::uint64_t>(seat));
-            m_names.push_back(seat == humanSeat ? std::string("あなた") : profile.name);
+            // 人の席の CPU は、おまかせ（SuggestForHuman）のときだけ使う
+            m_cpus.emplace_back(profiles.at(seat), seed * 131 + static_cast<std::uint64_t>(seat));
+            m_names.push_back(profiles.at(seat).name);
         }
     }
 

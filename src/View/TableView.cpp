@@ -22,11 +22,11 @@ namespace Mahjong::View {
         constexpr float kHoverLift   = 0.012f;
         constexpr float kHoverTime   = 0.06f;
 
-        // 光らせる色（linear。emissive に足される）
+        // 光らせる色（linear。表の明るさに掛ける色合い。0 なら光らせない）
         const hlslpp::float3 kNoGlow(0.0f, 0.0f, 0.0f);
-        const hlslpp::float3 kDoraGlow(0.35f, 0.26f, 0.05f);
-        const hlslpp::float3 kLastDiscardGlow(0.10f, 0.16f, 0.30f);
-        const hlslpp::float3 kWinGlow(0.55f, 0.18f, 0.08f);
+        const hlslpp::float3 kDoraGlow(1.0f, 0.72f, 0.22f);
+        const hlslpp::float3 kLastDiscardGlow(0.42f, 0.72f, 1.0f);
+        const hlslpp::float3 kWinGlow(1.0f, 0.45f, 0.35f);
 
         void SortHand(std::vector<Tile>& tiles) {
             std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) {
@@ -150,7 +150,7 @@ namespace Mahjong::View {
         }
         auto& block = registry.GetComponent<Tsukino::BuiltIn::ECS::MaterialPropertyBlockComponent>(it->second);
         if(float(hlslpp::dot(glow, glow)) > 0.0f) {
-            block.emissive = glow;
+            block.emissive = glow * kFaceLight;
         } else {
             block.emissive.reset();
         }
@@ -167,9 +167,11 @@ namespace Mahjong::View {
         }
         auto& block = registry.GetComponent<Tsukino::BuiltIn::ECS::MaterialPropertyBlockComponent>(it->second);
         if(dimmed) {
-            block.baseColor = hlslpp::float4(0.45f, 0.45f, 0.45f, 1.0f);
+            block.baseColor = hlslpp::float4(0.6f, 0.6f, 0.6f, 1.0f);
+            block.emissive  = hlslpp::float3(0.5f, 0.5f, 0.5f);
         } else {
             block.baseColor.reset();
+            block.emissive.reset();
         }
     }
 

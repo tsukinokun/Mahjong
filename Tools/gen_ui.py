@@ -7,6 +7,7 @@
     <名前>_Base.png  形の塗り（白）。ゲームの中で tintColor を掛けて色を付ける
     <名前>_Line.png  輪郭線・下の影・上のつや・下側の陰（こげ茶と白。色は付けない）
     Sparkle.png / Dot.png / Disc.png  塗りだけの小物（白）
+    Face_<キャラ>_<Calm|Happy|Sad>.png  キャラの顔アイコン（色付き）
 
 ゲームでは Base を奥、Line を手前に同じ大きさで重ねる。
 9 スライスで伸ばす画像の帯の幅（sliceBorder）は src/UI/UiKit.cpp の kSkins と揃える。
@@ -186,6 +187,115 @@ def make_plain(name, w, h, mask):
     save(img, f"{name}.png", w, h)
 
 
+# ---------------------------------------------------------------- キャラの顔アイコン
+INK = (74, 48, 44)
+CHEEK = (247, 154, 168)
+
+
+def rgb(value):
+    return ((value >> 16) & 255, (value >> 8) & 255, value & 255)
+
+
+def face_shapes(species, fur, light):
+    """頭より奥の形・頭・頭より手前の形を (色, 点列) で返す（128×128）"""
+    back, front = [], []
+    head = (fur, ellipse(64, 74, 46, 39))
+    both = lambda f: [f(-1), f(1)]
+    if species == "Rabbit":
+        back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 20, 33, 11, 25))]
+        back += [(light, p) for p in both(lambda s: ellipse(64 + s * 20, 35, 5.5, 18))]
+    elif species == "Cat":
+        back += [(fur, p) for p in both(lambda s: [(64 + s * 14, 40), (64 + s * 40, 14), (64 + s * 45, 62)])]
+        back += [(CHEEK, p) for p in both(lambda s: [(64 + s * 24, 38), (64 + s * 37, 25), (64 + s * 40, 48)])]
+        front += [((217, 139, 80), ellipse(64 + dx, 44, 2.6, 8)) for dx in (-11, 0, 11)]
+    elif species == "Bear":
+        back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 34, 40, 15, 15))]
+        back += [(light, p) for p in both(lambda s: ellipse(64 + s * 34, 41, 8, 8))]
+    elif species == "Bird":
+        back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 5, 31, 3.6, 11))]
+        front += [((138, 122, 120), p) for p in both(lambda s: [(64 + s * x, y) for x, y in ((13, 38), (27, 41), (41, 58), (43, 68), (30, 54), (17, 45))])]
+    elif species == "Penguin":
+        back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 5, 31, 3.6, 11))]
+        front += [(light, p) for p in both(lambda s: ellipse(64 + s * 17, 78, 21, 26))]
+    elif species == "Sheep":
+        back += [(fur, p) for p in both(lambda s: ellipse(64 + s * 44, 72, 13, 8))]
+        front += [(light, circle(x, y, r)) for x, y, r in ((26, 54, 13), (38, 41, 14), (54, 34, 15), (74, 34, 15), (90, 41, 14), (102, 54, 13), (64, 44, 13))]
+    return back, head, front
+
+
+def make_face(face_id, species, fur, light, mood):
+    size = (128 * SS, 128 * SS)
+    back, head, front = face_shapes(species, rgb(fur), rgb(light))
+    union = Image.new("L", size, 0)
+    for _, pts in back + [head] + front:
+        fill(union, pts, round_px=1.5)
+    img = Image.new("RGBA", size, (0, 0, 0, 0))
+    img.alpha_composite(layer(BROWN, grow(union, 3.0), 1.0))
+
+    def paint(color, pts, round_px=0.0):
+        m = Image.new("L", size, 0)
+        fill(m, pts, round_px)
+        img.alpha_composite(layer(color, m, 1.0))
+
+    def stroke(color, pts, width):
+        d = ImageDraw.Draw(img)
+        scaled = [(x * SS, y * SS) for x, y in pts]
+        d.line(scaled, fill=color + (255,), width=int(width * SS), joint="curve")
+        for x, y in (scaled[0], scaled[-1]):
+            r = width * SS / 2
+            d.ellipse((x - r, y - r, x + r, y + r), fill=color + (255,))
+
+    def arc(cx, cy, rx, ry, start, end):
+        return [(cx + rx * math.cos(math.radians(a)), cy + ry * math.sin(math.radians(a))) for a in range(start, end + 1, 6)]
+
+    for color, pts in back:
+        paint(color, pts, 1.5)
+    paint(*head)
+    for color, pts in front:
+        paint(color, pts)
+    for s in (-1, 1):
+        paint(CHEEK, ellipse(64 + s * 31, 88, 7.5, 4.8))
+        if mood == "Happy":
+            stroke(INK, arc(64 + s * 19, 80, 7, 7, 200, 340), 3.4)
+        elif mood == "Sad":
+            paint(INK, ellipse(64 + s * 19, 79, 4.6, 5.2))
+            stroke(INK, [(64 + s * 12, 65), (64 + s * 25, 70)], 2.6)
+        else:
+            paint(INK, ellipse(64 + s * 19, 77, 5.6, 7.4))
+            paint((255, 255, 255), circle(64 + s * 19 + 2, 74, 2.1))
+    if species in ("Bird", "Penguin"):
+        paint((242, 163, 60), ellipse(64, 86, 7.5, 5))
+        if mood == "Happy":
+            paint((217, 130, 43), ellipse(64, 91, 5, 4))
+        mouth_y = None
+    else:
+        if species != "Rabbit":
+            paint(rgb(light), ellipse(64, 92, 15, 10.5))
+        paint(CHEEK if species == "Rabbit" else INK, ellipse(64, 87, 4.2, 2.9))
+        mouth_y = 93
+    if mouth_y:
+        if mood == "Happy":
+            paint((176, 72, 84), [(56, mouth_y)] + arc(64, mouth_y, 8, 8, 0, 180) + [(56, mouth_y)], 0.6)
+        elif mood == "Sad":
+            stroke(INK, arc(64, mouth_y + 6, 6, 4, 200, 340), 2.4)
+        else:
+            stroke(INK, arc(60, mouth_y, 4, 3.4, 0, 180), 2.2)
+            stroke(INK, arc(68, mouth_y, 4, 3.4, 0, 180), 2.2)
+    save(img, f"Face_{face_id}_{mood}.png", 128, 128)
+
+
+def make_faces():
+    # 末尾を _Normal にすると、エンジンが法線マップとして読み込んで色が変わるので使わない
+    # 色は src/Character/Characters.cpp と揃える
+    faces = [
+        ("Minato", "Cat", 0xF5A66B, 0xFFF1DC), ("Shion", "Bear", 0xB98A6B, 0xF3DCC0), ("Haru", "Bird", 0xFFFAF2, 0xFFFFFF),
+        ("Tsumugi", "Rabbit", 0xFFF3EE, 0xF9C6CF), ("Luka", "Penguin", 0x5B79A8, 0xFFFFFF), ("Moko", "Sheep", 0xF3CFA6, 0xFFF8EC),
+    ]
+    for face in faces:
+        for mood in ("Calm", "Happy", "Sad"):
+            make_face(*face, mood)
+
+
 # ---------------------------------------------------------------- 各画像
 def main():
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -210,6 +320,12 @@ def main():
     fill(m, wobble(rounded_rect(8, 8, 152, 128, 32), seed=41))
     fill(m, [(30, 116), (62, 116), (22, 158)], round_px=4)
     make_skin("Bubble", 160, 176, m)
+
+    # しっぽが右下の吹き出し（右の席用。帯: 左42 上42 右72 下80）
+    m = new_mask(160, 176)
+    fill(m, wobble(rounded_rect(8, 8, 152, 128, 32), seed=43))
+    fill(m, [(98, 116), (130, 116), (138, 158)], round_px=4)
+    make_skin("BubbleRight", 160, 176, m)
 
     # 雲（タイトルのボタン。伸ばさずに使う）
     m = new_mask(320, 150)
@@ -246,6 +362,8 @@ def main():
     m = new_mask(128, 128)
     fill(m, circle(64, 64, 62, steps=180))
     make_plain("Disc", 128, 128, m)
+
+    make_faces()
 
     print("wrote", OUT_DIR)
 

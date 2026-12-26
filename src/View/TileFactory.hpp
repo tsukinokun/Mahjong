@@ -18,6 +18,9 @@ namespace Tsukino::ECS {
 }
 
 namespace Mahjong::View {
+    //! 牌の表の明るさの底上げ（TileGlow.png に掛ける。表だけが明るくなり、背は変わらない）
+    inline constexpr float kFaceLight = 4.0f;
+
     class TileFactory {
     public:
         static constexpr int kFaceCount = 37;

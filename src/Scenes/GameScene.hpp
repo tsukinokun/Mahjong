@@ -9,6 +9,7 @@
 
 #include <Tsukino/EngineIntegration/Scene/GameSceneBase.hpp>
 
+#include <array>
 #include <cstdint>
 #include <memory>
 
@@ -19,6 +20,8 @@ namespace Mahjong::Scenes {
         int           humanSeat = -1;      // -1 なら全員 CPU（観戦）
         float         speed     = 1.0f;    // 演出の速さ
         bool          autoHuman = false;   // 人の席をおまかせで進める（確かめる用）
+        bool          keepBond  = true;    // 終局で仲良し度を増やして保存する（人が打つときだけ）
+        std::array<int, 4> cast = {3, 0, 1, 2};    // 席の順のキャラ（Character::AllCharacters() の番号）
         RuleConfig    rules;               // ルール（設定の赤ドラ・喰いタン・東風戦を入れたもの）
     };
 
@@ -39,6 +42,8 @@ namespace Mahjong::Scenes {
 
     private:
         void BuildRoom();
+        //! 半荘を打ち終えたら仲良し度を増やし、結果の画面に出す
+        void GrowFriendship();
 
         GameSettings                        m_settings;
         RuleConfig                          m_rules;
@@ -46,6 +51,7 @@ namespace Mahjong::Scenes {
         UI::HumanInput                      m_input;
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
+        bool                                m_bondGrown   = false;
         float                               m_autoConfirm = 0.0f;
     };
 }    // namespace Mahjong::Scenes

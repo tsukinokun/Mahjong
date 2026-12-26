@@ -4,9 +4,12 @@
 //-------------------------------------------------------------
 #include "Game/Settings.hpp"
 
+#include "Character/Characters.hpp"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 
 namespace Mahjong::Game {
     float UserSettings::SpeedScale() const {
@@ -21,6 +24,16 @@ namespace Mahjong::Game {
         rules.openTanyao      = openTanyao;
         rules.roundWindCount  = tonpuusen ? 1 : 2;
         return rules;
+    }
+
+    bool IsValidCast(const std::array<int, 4>& cast) {
+        const int count = static_cast<int>(Character::AllCharacters().size());
+        for(std::size_t i = 0; i < cast.size(); ++i) {
+            if(cast[i] < 0 || cast[i] >= count || std::find(cast.begin(), cast.begin() + static_cast<std::ptrdiff_t>(i), cast[i]) != cast.begin() + static_cast<std::ptrdiff_t>(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     UserSettings LoadSettings(const std::string& path) {
@@ -40,6 +53,16 @@ namespace Mahjong::Game {
             else if(key == "redFives") s.redFives = value != 0;
             else if(key == "openTanyao") s.openTanyao = value != 0;
             else if(key == "tonpuusen") s.tonpuusen = value != 0;
+            else if(key == "cast") {
+                std::array<int, 4> cast{-1, -1, -1, -1};
+                std::istringstream values(line.substr(eq + 1));
+                for(int& index : cast) {
+                    values >> index;
+                }
+                if(values && IsValidCast(cast)) {
+                    s.cast = cast;
+                }
+            }
         }
         return s;
     }
@@ -56,7 +79,8 @@ namespace Mahjong::Game {
              << "calmMotion=" << (s.calmMotion ? 1 : 0) << "\n"
              << "redFives=" << (s.redFives ? 1 : 0) << "\n"
              << "openTanyao=" << (s.openTanyao ? 1 : 0) << "\n"
-             << "tonpuusen=" << (s.tonpuusen ? 1 : 0) << "\n";
+             << "tonpuusen=" << (s.tonpuusen ? 1 : 0) << "\n"
+             << "cast=" << s.cast[0] << " " << s.cast[1] << " " << s.cast[2] << " " << s.cast[3] << "\n";
         return static_cast<bool>(file);
     }
 }    // namespace Mahjong::Game

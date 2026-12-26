@@ -15,7 +15,9 @@ namespace Mahjong::AI {
             CpuProfile{"ミナト", 0.8f, 0.6f, 0.95f},    // 攻め寄り
             CpuProfile{"シオン", 0.3f, 0.3f, 0.85f},    // 守り寄り
             CpuProfile{"ハル", 0.5f, 0.8f, 0.8f},       // 鳴き寄り
-            CpuProfile{"ツムギ", 0.55f, 0.45f, 0.9f},   // 釣り合い型（観戦で席0 に座る）
+            CpuProfile{"ツムギ", 0.55f, 0.45f, 0.9f},   // 釣り合い型
+            CpuProfile{"ルカ", 0.45f, 0.15f, 1.0f},     // 面前寄り（鳴かずにリーチ）
+            CpuProfile{"モコ", 0.75f, 0.4f, 0.6f},      // 気まま（降りずに、黙って待つことも多い）
         };
     }
 

@@ -19,15 +19,15 @@ using namespace Tsukino::EngineIntegration;
 namespace Mahjong::UI {
     namespace {
         // 卓の中央（カメラは動かないので画面の位置で持つ）
-        const hlslpp::float2 kCenterPos(642.0f, 308.0f);
+        const hlslpp::float2 kCenterPos(641.0f, 398.0f);
         constexpr float      kCenterSize = 94.0f;
 
-        // 各席の名札の中心（手前・右・奥・左。席0 がカメラ側）
+        // 各席の名札の中心（手前・右・奥・左。席0 がカメラ側で、大きな手牌の左上）
         const hlslpp::float2 kTagPos[kMaxPlayers] = {
-            hlslpp::float2(640.0f, 688.0f),
-            hlslpp::float2(1118.0f, 396.0f),
-            hlslpp::float2(640.0f, 104.0f),
-            hlslpp::float2(166.0f, 396.0f),
+            hlslpp::float2(262.0f, 562.0f),
+            hlslpp::float2(1118.0f, 412.0f),
+            hlslpp::float2(440.0f, 176.0f),
+            hlslpp::float2(166.0f, 392.0f),
         };
         const hlslpp::float2 kTagSize(250.0f, 54.0f);
         // 名札ごとの小さな傾き（手で置いたように）
@@ -121,7 +121,7 @@ namespace Mahjong::UI {
             Motion::Twinkle(registry, b, 710 + seat);
             SetVisible(scene, t.turnMark, false);
 
-            t.delta = MakeLabel(scene, "", hlslpp::float2(0, seat == 2 ? 50.0f : -50.0f), hlslpp::float2(200, 44), 0.7f, t.tag.node, 18);
+            t.delta = MakeLabel(scene, "", seat == 0 ? hlslpp::float2(40, -50) : hlslpp::float2(0, 50), hlslpp::float2(200, 44), 0.7f, t.tag.node, 18);
             SetOutline(scene, t.delta, Theme::Milk(), 4.0f);
             Motion::Hide(registry, t.delta);
 
@@ -133,6 +133,35 @@ namespace Mahjong::UI {
         for(int seat = 0; seat < m_playerCount && seat < static_cast<int>(names.size()); ++seat) {
             SetText(*m_scene, m_seats[seat].nameText, names[seat]);
         }
+    }
+
+    void Hud::SetOwnFace(const std::string& characterId) {
+        static const char* kMoods[] = {"Calm", "Happy", "Sad"};
+        const auto node = MakeNode(*m_scene, hlslpp::float2(62, 548));
+        m_face          = MakeNode(*m_scene, hlslpp::float2(0, 0), node);
+        for(int i = 0; i < 3; ++i) {
+            m_faces[i] = MakeNode(*m_scene, hlslpp::float2(0, 0), m_face);
+            MakeDecor(*m_scene, "Face_" + characterId + "_" + kMoods[i], hlslpp::float2(0, 0), hlslpp::float2(92, 92), hlslpp::float4(1, 1, 1, 1), m_faces[i], 19);
+        }
+        Motion::IdleStyle idle = Motion::Bouncy();
+        idle.tiltDeg           = -4.0f;
+        Motion::Idle(m_scene->GetRegistry(), m_face, idle, 860);
+        SwitchFace(Face::Normal);
+    }
+
+    void Hud::SwitchFace(Face face) {
+        for(int i = 0; i < 3; ++i) {
+            SetVisible(*m_scene, m_faces[i], i == static_cast<int>(face));
+        }
+        Motion::Bump(m_scene->GetRegistry(), m_face, 0.18f);
+    }
+
+    void Hud::ShowOwnFace(Face face, float seconds) {
+        if(m_face == entt::null) {
+            return;
+        }
+        m_faceLeft = seconds;
+        SwitchFace(face);
     }
 
     void Hud::SetActive(int seat, bool active) {
@@ -239,6 +268,9 @@ namespace Mahjong::UI {
     }
 
     void Hud::Update(float deltaTime) {
+        if(m_faceLeft > 0.0f && (m_faceLeft -= deltaTime) <= 0.0f) {
+            SwitchFace(Face::Normal);
+        }
         for(int seat = 0; seat < m_playerCount; ++seat) {
             if(m_seats[seat].score.Update(deltaTime)) {
                 Motion::Bump(m_scene->GetRegistry(), m_seats[seat].tag.body, 0.06f);

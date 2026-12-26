@@ -36,7 +36,7 @@ namespace Mahjong::UI {
     //   line  … 輪郭線・影・つや（body の子。色は付けない）
     // 文字や小物は body の子にすると一緒に動く。
     //-------------------------------------------------------------
-    enum class Skin { Panel, Pill, Circle, Bubble, Cloud, Star, Heart, Paw };
+    enum class Skin { Panel, Pill, Circle, Bubble, Cloud, Star, Heart, Paw, BubbleRight };
 
     struct Soft {
         Tsukino::ECS::Entity node{entt::null};
