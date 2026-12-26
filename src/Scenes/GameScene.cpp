@@ -1,4 +1,4 @@
-﻿//-------------------------------------------------------------
+//-------------------------------------------------------------
 //! @file    GameScene.cpp
 //! @brief   対局シーンの実装
 //-------------------------------------------------------------
@@ -13,6 +13,7 @@
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
 #include "View/TableLayout.hpp"
+#include "View/ToonPaint.hpp"
 
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
@@ -37,7 +38,7 @@ namespace Mahjong::Scenes {
     void GameScene::BuildRoom() {
         // 自家（席0）の目線。向かいと左右のキャラの頭まで入るように引く
         m_camera = AddCamera(m_scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
-        AddDirectionalLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f), 3.0f);
+        View::AddRoomLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f));
         GetEngineContext(m_scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
 
         // 飾った「もふもふ荘」がそのまま対局の会場になる
@@ -91,6 +92,7 @@ namespace Mahjong::Scenes {
         }
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
         m_input.SetAutoPlay(m_settings.autoHuman);
+        m_rivers.Initialize(m_scene, seated, m_settings.humanSeat, &m_presenter.Sounds());
         Tsukino::Core::Log::Info("GameScene: initialized (seed " + std::to_string(m_settings.seed) + ", human " +
                                  std::to_string(m_settings.humanSeat) + ")");
     }
@@ -122,6 +124,14 @@ namespace Mahjong::Scenes {
         }
         m_input.Update(*m_driver, m_presenter.Table());
         m_driver->Update(deltaTime);
+        // 捨て牌の一覧。鳴きやロンを選ぶ場面になったら1度閉じて、ボタンを見落とさないようにする（開き直すのは自由）
+        const bool choosing = m_input.IsChoosingCall();
+        if(choosing && !m_choosingCall) {
+            m_rivers.Close();
+        }
+        m_choosingCall     = choosing;
+        const Round* round = m_driver->GetMatch().CurrentRoundPtr();
+        m_rivers.Update(m_presenter.Table(), round != nullptr && !round->IsFinished());
         if(m_driver->IsFinished() && !m_bondGrown) {
             m_bondGrown = true;
             GrowFriendship();

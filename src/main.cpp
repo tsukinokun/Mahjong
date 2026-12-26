@@ -32,6 +32,8 @@
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineIntegration.hpp>
 
+#include <Tsukino/Renderer/Renderer.hpp>
+
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
@@ -131,6 +133,10 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
     Tsukino::EngineIntegration::EngineAPI api(engine.GetContext());
+    // キャラも牌もいつも少し動くので、輪郭のギザギザをならす
+    Tsukino::Renderer::RenderQualitySettings quality;
+    quality.antiAliasing = !HasFlag(argc, argv, "--no-aa");    // --no-aa は見比べるため
+    engine.GetContext().renderer->SetQuality(quality);
     // 遊ぶ人の設定（音量・動きの強さ）を先に当てる
     const Mahjong::Game::UserSettings user = Mahjong::Game::LoadSettings();
     Mahjong::View::SoundBank::SetMasterVolume(user.VolumeScale());

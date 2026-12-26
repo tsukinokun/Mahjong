@@ -37,6 +37,10 @@ namespace Mahjong::View {
         Tsukino::ECS::Entity TileEntity(const Tile& tile) const;
         //! 席の手牌の並び（表示している順）
         const std::vector<Tile>& HandTiles(int seat) const { return m_seats[seat].hand; }
+        //! 席の河（表示している順。鳴かれた牌は入らない）
+        const std::vector<RiverTile>& River(int seat) const { return m_seats[seat].river; }
+        //! いちばん新しい捨て牌（鳴かれたら無効な牌）
+        const Tile& LastDiscard() const { return m_lastDiscard; }
         //! 手牌の index 枚目の置き場所（浮かせる前）
         Pose HandTilePose(int seat, int index) const;
         //! カーソルの下の手牌を少し持ち上げる（-1 で無し）

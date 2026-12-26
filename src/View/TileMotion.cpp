@@ -18,6 +18,7 @@ namespace Mahjong::View {
         void Apply(TransformComponent& transform, const Pose& pose) {
             transform.position = pose.position;
             transform.rotation = pose.rotation;
+            transform.scale    = hlslpp::float3(pose.scale, pose.scale, pose.scale);
             transform.dirty    = true;
         }
     }    // namespace
@@ -40,6 +41,7 @@ namespace Mahjong::View {
             pose.position = motion.from.position + (motion.to.position - motion.from.position) * s;
             pose.position += hlslpp::float3(0.0f, motion.arc * std::sin(3.14159265f * s), 0.0f);
             pose.rotation = Nlerp(motion.from.rotation, motion.to.rotation, s);
+            pose.scale    = motion.from.scale + (motion.to.scale - motion.from.scale) * s;
             Apply(registry.GetComponent<TransformComponent>(entity), pose);
             if(t >= 1.0f) {
                 motion.active = false;
@@ -59,7 +61,7 @@ namespace Mahjong::View {
             Apply(transform, target);
             return;
         }
-        motion.from     = Pose{transform.position, transform.rotation};
+        motion.from     = Pose{transform.position, transform.rotation, float(transform.scale.x)};
         motion.to       = target;
         motion.delay    = delay;
         motion.elapsed  = 0.0f;

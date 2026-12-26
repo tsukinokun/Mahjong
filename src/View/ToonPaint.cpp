@@ -4,6 +4,7 @@
 //-------------------------------------------------------------
 #include "View/ToonPaint.hpp"
 
+#include <Tsukino/BuiltIn/ECS/Component/DirectionalLightComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/MaterialPropertyBlockComponent.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
@@ -21,6 +22,14 @@ namespace Mahjong::View {
         block.toonShadeColor = hlslpp::float3(0.72f, 0.60f, 0.66f);
     }
 
+    void AddRoomLight(Tsukino::ECS::Scene& scene, const hlslpp::float3& direction) {
+        const auto light    = AddDirectionalLight(scene, direction, 3.0f);
+        auto&      shadow   = scene.GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::DirectionalLightComponent>(light).shadow;
+        shadow.distance     = 6.0f;    // 奥の壁まで
+        shadow.splitStart   = 0.8f;    // 卓の手前の縁あたり
+        shadow.casterMargin = 5.0f;
+    }
+
     void BuildBackdrop(Tsukino::ECS::Scene& scene) {
         // 色は UI のクリームに合わせて淡く
         PaintToon(scene, CreatePrimitive(scene, PrimitiveShape::Plane, hlslpp::float3(0, 0, 0), hlslpp::float3(16, 1, 16)), 0.93f, 0.80f, 0.76f);
@@ -31,7 +40,7 @@ namespace Mahjong::View {
     void BuildCounterStage(Tsukino::ECS::Scene& scene) {
         constexpr float kTop = 0.72f;    // 台の高さ（卓と同じ）
         AddCamera(scene, hlslpp::float3(0, 0.95f, -1.10f), hlslpp::float3(0, 0.765f, 0));
-        AddDirectionalLight(scene, hlslpp::float3(0.3f, -1.0f, 0.75f), 3.0f);
+        AddRoomLight(scene, hlslpp::float3(0.3f, -1.0f, 0.75f));
         BuildBackdrop(scene);
         // 木の縁とミントの布
         PaintToon(scene, CreatePrimitive(scene, PrimitiveShape::Cube, hlslpp::float3(0, kTop - 0.25f, -0.28f), hlslpp::float3(4.0f, 0.50f, 0.32f)), 0.86f, 0.64f, 0.48f);

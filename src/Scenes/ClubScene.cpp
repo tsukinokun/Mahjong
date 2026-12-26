@@ -8,6 +8,7 @@
 #include "Scenes/TitleScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
+#include "View/ToonPaint.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Camera/CameraUtility.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
@@ -60,7 +61,7 @@ namespace Mahjong::Scenes {
         auto& lens  = m_scene.GetRegistry().GetComponent<CameraComponent>(m_camera);
         lens.fov    = 32.0f;
         lens.dirty  = true;
-        AddDirectionalLight(m_scene, float3(0.3f, -1.0f, 0.45f), 3.0f);
+        View::AddRoomLight(m_scene, float3(0.3f, -1.0f, 0.45f));
         m_room.Build(m_scene, m_club);
         m_records = Game::Records::Load();
         m_records.Adopt(m_club.Keepsakes());

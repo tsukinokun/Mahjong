@@ -35,14 +35,14 @@ namespace Mahjong::UI {
         const hlslpp::float2 kWinSize(176.0f, 74.0f);
 
         // 手番の札（手牌の上）
-        const hlslpp::float2 kNotePos(700.0f, 566.0f);
+        const hlslpp::float2 kNotePos(470.0f, 580.0f);
 
-        // 待ちの表示（自分の名札の右。左の端をそろえる）
-        constexpr float kWaitLeft   = 412.0f;
-        constexpr float kWaitY      = 544.0f;
-        constexpr float kWaitHeight = 112.0f;
-        constexpr float kWaitStep   = 48.0f;
-        constexpr float kWaitChipH  = 50.0f;
+        // 待ちの表示（自分の河の右。左の端をそろえる）
+        constexpr float kWaitLeft   = 756.0f;
+        constexpr float kWaitY      = 542.0f;
+        constexpr float kWaitHeight = 118.0f;
+        constexpr float kWaitStep   = 44.0f;
+        constexpr float kWaitChipH  = 46.0f;
 
         //! "456s" の形（数牌3枚、赤は 0）
         std::string RunNotation(std::vector<Tile> tiles) {
@@ -149,7 +149,7 @@ namespace Mahjong::UI {
         Motion::Hide(registry, m_note.body);
 
         m_waitPanel = MakeSoft(scene, Skin::Panel, hlslpp::float2(200, kWaitY), hlslpp::float2(200, kWaitHeight), Theme::Milk(), entt::null, 6);
-        m_waitTitle = MakeLabel(scene, "待ち", hlslpp::float2(0, 0), hlslpp::float2(70, 70), 0.5f, m_waitPanel.body, 9);
+        m_waitTitle = MakeLabel(scene, "待ち", hlslpp::float2(0, 0), hlslpp::float2(110, 28), 0.42f, m_waitPanel.body, 9);
         for(int i = 0; i < kMaxWaits; ++i) {
             m_waitChips[i] = MakeTileChip(scene, Tile{}, hlslpp::float2(0, 0), kWaitChipH, m_waitPanel.body, 8);
             m_waitLeft[i]  = MakeLabel(scene, "", hlslpp::float2(0, 0), hlslpp::float2(48, 26), 0.4f, m_waitPanel.body, 11);
@@ -208,7 +208,8 @@ namespace Mahjong::UI {
         for(int k = 0; k < count; ++k) {
             const int            i    = count - 1 - k;
             const hlslpp::float2 size = ButtonSize(m_buttonActions[i]);
-            if(col == kPerRow) {
+            // 待ちの表示にかかる幅になったら、早めに次の段へ
+            if(col == kPerRow || (col > 0 && m_waitVisible && x - float(size.x) < m_waitRight + kButtonGap)) {
                 col = 0;
                 ++row;
                 x = kButtonRight;
@@ -231,7 +232,7 @@ namespace Mahjong::UI {
             SetVisible(*m_scene, m_buttons[i].soft.node, true);
             Motion::PopIn(registry, m_buttons[i].soft.body, 0.07f * static_cast<float>(k));
         }
-        m_buttonRows = count == 0 ? 0 : (count - 1) / kPerRow + 1;
+        m_buttonRows = count == 0 ? 0 : row + 1;
         for(int i = count; i < kMaxButtons; ++i) {
             SetVisible(*m_scene, m_buttons[i].soft.node, false);
         }
@@ -455,12 +456,13 @@ namespace Mahjong::UI {
             return;
         }
         const int   count = std::min(static_cast<int>(view.types.size()), kMaxWaits);
-        const float width = 108.0f + kWaitStep * static_cast<float>(count);
+        const float width = std::max(view.preview ? 132.0f : 96.0f, 30.0f + kWaitStep * static_cast<float>(count));
+        m_waitRight       = kWaitLeft + width;
         SetSoftSize(*m_scene, m_waitPanel, hlslpp::float2(width, kWaitHeight));
         SetPosition(*m_scene, m_waitPanel.node, hlslpp::float2(kWaitLeft + width * 0.5f, kWaitY));
         SetSoftColor(*m_scene, m_waitPanel, view.preview ? Theme::Hex(0xFFF1C9) : Theme::Milk());
-        SetText(*m_scene, m_waitTitle, view.preview ? "切ると\n待ち" : "待ち");
-        SetPosition(*m_scene, m_waitTitle, hlslpp::float2(-width * 0.5f + 46.0f, -4.0f));
+        SetText(*m_scene, m_waitTitle, view.preview ? "切ると待ち" : "待ち");
+        SetPosition(*m_scene, m_waitTitle, hlslpp::float2(0.0f, -40.0f));
         for(int i = 0; i < kMaxWaits; ++i) {
             const bool shown = i < count;
             SetVisible(*m_scene, m_waitChips[i].soft.node, shown);
@@ -468,12 +470,12 @@ namespace Mahjong::UI {
             if(!shown) {
                 continue;
             }
-            const float x = -width * 0.5f + 94.0f + kWaitStep * (static_cast<float>(i) + 0.5f);
+            const float x = kWaitStep * (static_cast<float>(i) - static_cast<float>(count - 1) * 0.5f);
             Tile        tile;
             tile.type = view.types[i];
             SetTileChip(*m_scene, m_waitChips[i], tile);
-            SetPosition(*m_scene, m_waitChips[i].soft.node, hlslpp::float2(x, -12.0f));
-            SetPosition(*m_scene, m_waitLeft[i], hlslpp::float2(x, 34.0f));
+            SetPosition(*m_scene, m_waitChips[i].soft.node, hlslpp::float2(x, -4.0f));
+            SetPosition(*m_scene, m_waitLeft[i], hlslpp::float2(x, 36.0f));
             SetText(*m_scene, m_waitLeft[i], "残" + std::to_string(view.left[i]));
             SetTextColor(*m_scene, m_waitLeft[i], view.left[i] == 0 ? Theme::Ichigo() : Theme::Choco());
             Motion::PopIn(registry, m_waitChips[i].soft.body, 0.05f * static_cast<float>(i));

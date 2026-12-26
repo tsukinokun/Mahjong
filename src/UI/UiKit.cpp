@@ -128,6 +128,8 @@ namespace Mahjong::UI {
         auto label = CreateUIText(scene, text, center, Theme::Choco(), parent, sortOrder, boxSize, scale);
         Center(scene, label);
         SetOutline(scene, label, Theme::Milk(), 3.0f);
+        // この画面の文字はどれもゆれている札の上に乗るので、1文字ずつ画素にそろえると跳ねて見える
+        scene.GetRegistry().GetComponent<FontComponent>(label).pixelSnap = false;
         return label;
     }
 

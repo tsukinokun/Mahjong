@@ -13,8 +13,12 @@ namespace Mahjong::View {
         constexpr float kHandZ      = -0.36f;
         constexpr float kHandStartX = -0.19f;
         constexpr float kDrawnGap   = 0.01f;
-        constexpr float kRiverZ     = -0.085f;    // 河の1行目の奥の端
+        // 河の1行目の奥の端。横向きの牌が1枚入った行が、隣の席の河に当たらない所
+        constexpr float kRiverZ     = -(3.0f * Dim::TileWidth + Dim::TileHeight - Dim::TileWidth) * TableLayout::RiverScale - 0.001f;
+        // 山の列の真ん中。河の3行目のすぐ外（相手の手牌との間に収まる）
+        constexpr float kWallZ      = kRiverZ - 3.0f * Dim::TileHeight * TableLayout::RiverScale - Dim::TileHeight * 0.5f - 0.004f;
         constexpr float kMeldZ      = -0.39f;
+        constexpr float kMeldShift  = 0.24f;      // 相手の副露を手牌のほうへ寄せる幅（卓の角だと、名札や自家の手牌の陰に入って見えない）
 
         // 自家の手牌と副露（画面の px。1280x720）
         constexpr float kNearHandLeft   = 170.0f;
@@ -94,7 +98,7 @@ namespace Mahjong::View {
         const int   j         = stack % perSide;
         const int   seat      = ((dealer - side) % n + n) % n;
         const float halfWidth = perSide * Dim::TileWidth * 0.5f;
-        const float z         = -(halfWidth + Dim::TileHeight * 0.5f + 0.005f);
+        const float z         = kWallZ;
         const float x         = halfWidth - Dim::TileWidth * (static_cast<float>(j) + 0.5f);
         const float y         = Dim::TileThickness * 0.5f + (top ? Dim::TileThickness : 0.0f);
         return ToWorld(seat, hlslpp::float3(x, y, z), faceUp ? TileFacing::FaceUp : TileFacing::FaceDown);
@@ -135,14 +139,17 @@ namespace Mahjong::View {
     Pose TableLayout::RiverPose(int seat, int index, int sidewaysBefore, bool sideways) const {
         const int   row   = index < 6 ? 0 : index < 12 ? 1 : 2;
         const int   col   = index - row * 6;
-        const float width = sideways ? Dim::TileHeight : Dim::TileWidth;
-        const float left  = -3.0f * Dim::TileWidth + static_cast<float>(col) * Dim::TileWidth +
-                           static_cast<float>(sidewaysBefore) * (Dim::TileHeight - Dim::TileWidth);
-        const float rowFar = kRiverZ - static_cast<float>(row) * Dim::TileHeight;    // この行の奥の端
-        const float depth  = sideways ? Dim::TileWidth : Dim::TileHeight;
-        const float z      = rowFar - Dim::TileHeight + depth * 0.5f;                  // 手前の端をそろえる
+        constexpr float kWidth  = Dim::TileWidth * RiverScale;
+        constexpr float kHeight = Dim::TileHeight * RiverScale;
+        const float width  = sideways ? kHeight : kWidth;
+        const float left   = -3.0f * kWidth + static_cast<float>(col) * kWidth + static_cast<float>(sidewaysBefore) * (kHeight - kWidth);
+        const float rowFar = kRiverZ - static_cast<float>(row) * kHeight;    // この行の奥の端
+        const float depth  = sideways ? kWidth : kHeight;
+        const float z      = rowFar - kHeight + depth * 0.5f;                  // 手前の端をそろえる
         const TileFacing facing = sideways ? TileFacing::Sideways : TileFacing::FaceUp;
-        return ToWorld(seat, hlslpp::float3(left + width * 0.5f, FacingHeight(facing), z), facing);
+        Pose             pose   = ToWorld(seat, hlslpp::float3(left + width * 0.5f, FacingHeight(facing) * RiverScale, z), facing);
+        pose.scale              = RiverScale;
+        return pose;
     }
 
     Pose TableLayout::MeldTilePose(int seat, float leftX, bool sideways, bool faceDown, bool stacked) const {
@@ -158,7 +165,7 @@ namespace Mahjong::View {
             const float scale = kNearMeldTile / Dim::TileWidth;
             return NearPose(kNearMeldRight + (leftX + width * 0.5f - MeldRightEdge) * scale, kNearBottom - (z - near) * scale, kNearMeldTile, facing);
         }
-        return ToWorld(seat, hlslpp::float3(leftX + width * 0.5f, FacingHeight(facing), z), facing);
+        return ToWorld(seat, hlslpp::float3(leftX + width * 0.5f - kMeldShift, FacingHeight(facing), z), facing);
     }
 
     Pose TableLayout::RiichiStickPose(int seat) const {

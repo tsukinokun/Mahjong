@@ -9,6 +9,7 @@
 #include "View/TableLayout.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/MaterialPropertyBlockComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/ModelComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/TransformComponent.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
@@ -56,6 +57,8 @@ namespace Mahjong::View {
         part.scale    = size;
         part.entity   = CreatePrimitive(*m_scene, cube ? PrimitiveShape::Cube : PrimitiveShape::Sphere, position, size);
         registry.GetComponent<TransformComponent>(part.entity).parent = parent;
+        // 影を落とすのは体・頭・手だけ。毛や頬まで落とすと、頭がゆれるたびに顔の上の細かい影がざわつく
+        registry.GetComponent<ModelComponent>(part.entity).castShadow = parent == m_root;
         auto& block          = registry.AddComponent<MaterialPropertyBlockComponent>(part.entity);
         block.baseColor      = UI::Theme::Hex(color);
         block.emissive       = UI::Theme::Hex(color).xyz * 0.18f;    // 白や淡い色が灰色に沈まないように
@@ -98,6 +101,7 @@ namespace Mahjong::View {
         // 体
         m_torso = MakeJoint(m_root);
         m_body  = MakeBall(m_torso, float3(0, 0, 0), float3(0.23f, 0.25f, 0.21f), coat);
+        m_scene->GetRegistry().GetComponent<ModelComponent>(m_body.entity).castShadow = true;
         MakeBall(m_torso, float3(0, -0.005f, 0.028f), float3(0.17f, 0.20f, 0.17f), info.light);
         MakeBall(m_torso, float3(0, 0.085f, 0.004f), float3(0.200f, 0.050f, 0.190f), accent);     // スカーフ
         MakeBall(m_torso, float3(0.045f, 0.060f, 0.092f), float3(0.034f, 0.060f, 0.022f), accent);
@@ -107,7 +111,8 @@ namespace Mahjong::View {
         const bool   penguin = info.species == Species::Penguin;
         const bool   bird    = info.species == Species::Bird || penguin;    // くちばしと羽のある子
         const float3 headSize(frog ? 0.268f : panda ? 0.262f : info.species == Species::Bear ? 0.255f : 0.24f, frog ? 0.185f : 0.21f, 0.22f);
-        MakeBall(m_head, float3(0, frog ? 0.062f : 0.07f, 0), headSize, info.fur);
+        const Part skull = MakeBall(m_head, float3(0, frog ? 0.062f : 0.07f, 0), headSize, info.fur);
+        m_scene->GetRegistry().GetComponent<ModelComponent>(skull.entity).castShadow = true;
         // 目の場所。かえるは頭の上に飛びだしている
         const float eyeX = frog ? 0.064f : 0.052f, eyeY0 = frog ? 0.156f : 0.078f, eyeZ = frog ? 0.050f : penguin ? 0.107f : panda ? 0.104f : 0.098f;
         for(int i = 0; i < 2; ++i) {
@@ -188,7 +193,7 @@ namespace Mahjong::View {
                     Set(tall, float3(0, 0, 0), kIdentity, float3(0.92f, 1.45f, 1.0f));
                     const Part parts[] = {MakeBall(tall, float3(0, 0, 0), float3(0.076f, 0.076f, 0.030f), info.fur, true),
                                           MakeBall(tall, float3(0, 0.002f, 0.010f), float3(0.044f, 0.044f, 0.016f), info.light, true),
-                                          MakeBall(tall, float3(0, 0.037f, 0.001f), float3(0.030f, 0.030f, 0.034f), kSock, true)};
+                                          MakeBall(tall, float3(0, 0.037f, 0.001f), float3(0.030f, 0.030f, 0.038f), kSock, true)};
                     for(const Part& part : parts) {
                         Set(part.entity, part.position, quaternion::rotation_z(kPi * 0.25f), part.scale);
                     }

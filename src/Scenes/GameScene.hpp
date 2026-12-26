@@ -5,6 +5,7 @@
 #pragma once
 #include "Game/MatchDriver.hpp"
 #include "UI/HumanInput.hpp"
+#include "UI/RiverPanel.hpp"
 #include "UI/RequestCard.hpp"
 #include "View/ClubRoom.hpp"
 #include "View/MatchPresenter.hpp"
@@ -68,6 +69,8 @@ namespace Mahjong::Scenes {
         std::string                         m_challengeText;
         View::MatchPresenter                m_presenter;
         UI::HumanInput                      m_input;
+        UI::RiverPanel                      m_rivers;
+        bool                                m_choosingCall = false;    // 前のフレームで、鳴くかどうかを選んでいたか
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
         bool                                m_bondGrown   = false;

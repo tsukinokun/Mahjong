@@ -30,6 +30,9 @@ namespace Mahjong::UI {
         //! おまかせ（人の席を CPU の判断で、ボタンや牌を押したように進める。確かめる用）
         void SetAutoPlay(bool on) { m_autoPlay = on; }
 
+        //! 相手の捨て牌に、鳴くか・ロンするかを選ぶ場面か
+        bool IsChoosingCall() const { return m_active && !m_selfTurn && !m_buttonActions.empty(); }
+
     private:
         static constexpr int kMaxPickers = 14;
         static constexpr int kMaxButtons = 8;
@@ -96,6 +99,7 @@ namespace Mahjong::UI {
         WaitView                               m_waitCurrent;    // 切る前（13 枚）の待ち
         std::string                            m_waitKey;
         int                                    m_waitRound = -1;    // 待ちを数えた局
+        float                                  m_waitRight = 0.0f;    // 待ちの表示の右端。ボタンはここより左へ並べない
         int                                    m_buttonRows = 0;
         bool                                   m_waitVisible = false;
     };
