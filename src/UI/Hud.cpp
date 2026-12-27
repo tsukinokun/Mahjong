@@ -19,7 +19,7 @@ using namespace Tsukino::EngineIntegration;
 namespace Mahjong::UI {
     namespace {
         // 卓の中央（カメラは動かないので画面の位置で持つ）
-        const hlslpp::float2 kCenterPos(641.0f, 403.0f);
+        const hlslpp::float2 kCenterPos(640.0f, 416.0f);
         constexpr float      kCenterSize = 94.0f;
 
         // 各席の名札の中心（手前・右・奥・左。席0 がカメラ側で、大きな手牌の左上）

@@ -20,6 +20,7 @@
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/CameraComponent.hpp>
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 #include <Tsukino/Renderer/Renderer.hpp>
 
@@ -47,12 +48,13 @@ namespace Mahjong::Scenes {
     void GameScene::BuildRoom() {
         // 自家（席0）の目線。向かいと左右のキャラの頭まで入るように引く
         m_camera = AddCamera(m_scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
+        m_scene.GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::CameraComponent>(m_camera).fov = View::Eye::Fov;
         View::AddRoomLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f));
         GetEngineContext(m_scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
 
         // 飾った「もふもふ荘」がそのまま対局の会場になる
         m_club = Game::Clubhouse::Load();
-        m_room.Build(m_scene, m_club);
+        m_room.Build(m_scene, m_club, View::ClubRoom::Layout::Match);
     }
 
     void GameScene::OnInitialize(EngineAPI&) {

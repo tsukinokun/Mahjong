@@ -11,12 +11,12 @@
 
 namespace Mahjong::UI {
     namespace {
-        // 掛け声の中心（画面の UI 座標）。席0 が手前
+        // 掛け声の中心（画面の UI 座標）。席0 が手前。河の牌にかからない所に置く
         const hlslpp::float2 kCenter[kMaxPlayers] = {
-            hlslpp::float2(640.0f, 470.0f),
-            hlslpp::float2(990.0f, 190.0f),
+            hlslpp::float2(270.0f, 484.0f),
+            hlslpp::float2(1000.0f, 200.0f),
             hlslpp::float2(815.0f, 100.0f),
-            hlslpp::float2(335.0f, 270.0f),
+            hlslpp::float2(268.0f, 280.0f),
         };
         const hlslpp::float2 kBubble(230.0f, 132.0f);
         constexpr float      kTilt[kMaxPlayers] = {-3.0f, 4.0f, 2.5f, -4.0f};

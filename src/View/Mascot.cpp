@@ -479,7 +479,8 @@ namespace Mahjong::View {
                 paw = Mix(paw, float3(-0.104f, 0.128f + std::sin(m_tellTime * 6.0f) * 0.006f, 0.112f), cheek);
             }
             if(i == 1 && reach > 0.0f) {
-                const float3 river(0.02f, 0.060f + std::sin(reach * kPi) * 0.05f, 0.40f);
+                // 河の牌を隠さないように、山のあたりで止める（牌はそこから河へ飛ぶ）
+                const float3 river(0.02f, 0.060f + std::sin(reach * kPi) * 0.05f, 0.24f);
                 paw = Mix(paw, river, reach);
             }
             PlaceArm(i, paw, hop);

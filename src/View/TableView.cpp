@@ -7,6 +7,7 @@
 #include "View/TileMotion.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/MaterialPropertyBlockComponent.hpp>
+#include <Tsukino/BuiltIn/ECS/Component/ModelComponent.hpp>
 #include <Tsukino/Engine/ECS/Scene.hpp>
 
 #include <algorithm>
@@ -19,7 +20,7 @@ namespace Mahjong::View {
         constexpr float kDiscardTime = 0.25f;
         constexpr float kCallTime    = 0.35f;
         constexpr float kMeldGap     = 0.006f;
-        constexpr float kHoverLift   = 0.012f;
+        constexpr float kHoverLift   = 0.009f;
         constexpr float kHoverTime   = 0.06f;
 
         // 光らせる色（linear。表の明るさに掛ける色合い。0 なら光らせない）
@@ -68,6 +69,14 @@ namespace Mahjong::View {
         }
     }
 
+    void TableView::SetShadow(const Tile& tile, bool cast) {
+        auto  it       = m_tiles.find(tile.id);
+        auto& registry = m_scene->GetRegistry();
+        if(it != m_tiles.end() && registry.HasComponent<Tsukino::BuiltIn::ECS::ModelComponent>(it->second)) {
+            registry.GetComponent<Tsukino::BuiltIn::ECS::ModelComponent>(it->second).castShadow = cast;
+        }
+    }
+
     void TableView::BeginRound(const Round& round) {
         const auto& tiles = round.GetWall().AllTiles();
         m_wallSize        = static_cast<int>(tiles.size());
@@ -91,6 +100,7 @@ namespace Mahjong::View {
                 m_tiles[tile.id] = m_factory.CreateTile(*m_scene, tile);
             }
             m_wallIndex[tile.id] = i;
+            SetShadow(tile, true);
             MoveTo(*m_scene, m_tiles[tile.id], m_layout.WallPose(i, m_wallSize, m_dealer, false), 0.0f);
         }
         for(const Tile& tile : tiles) {
@@ -109,14 +119,21 @@ namespace Mahjong::View {
         return m_layout.HandPose(seat, index, static_cast<int>(s.hand.size()), s.drawn, static_cast<int>(s.melds.size()), s.open);
     }
 
+    void TableView::Lift(Pose& pose, int seat) {
+        // 手前の手牌はカメラを向いているので、画面の上（絵柄の上の向き）へ。ほかの席は真上へ
+        const hlslpp::float3 up(0.0f, kHoverLift, 0.0f), faceUp(0.0f, 0.0f, kHoverLift);
+        pose.position += seat == 0 ? Rotate(pose.rotation, faceUp) : up;
+    }
+
     void TableView::LayoutHand(int seat, float duration, float delay) {
         SeatView& s     = m_seats[seat];
         const int count = static_cast<int>(s.hand.size());
         for(int i = 0; i < count; ++i) {
             Pose pose = HandTilePose(seat, i);
             if(i == m_hover[seat]) {
-                pose.position += hlslpp::float3(0.0f, kHoverLift, 0.0f);
+                Lift(pose, seat);
             }
+            SetShadow(s.hand[i], seat != 0);    // 手前の手牌はカメラの前に浮いているので、卓に影を落とさない
             Move(s.hand[i], pose, duration, delay);
         }
     }
@@ -132,7 +149,7 @@ namespace Mahjong::View {
             if(i >= 0 && i < static_cast<int>(hand.size())) {
                 Pose pose = HandTilePose(seat, i);
                 if(i == index) {
-                    pose.position += hlslpp::float3(0.0f, kHoverLift, 0.0f);
+                    Lift(pose, seat);
                 }
                 Move(hand[i], pose, kHoverTime);
             }
@@ -187,6 +204,7 @@ namespace Mahjong::View {
                 sideways = 0;
             }
             const bool side = s.river[i].riichi;
+            SetShadow(s.river[i].tile, true);
             Move(s.river[i].tile, m_layout.RiverPose(seat, i, sideways, side), duration, 0.0f, i == count - 1 ? lastArc : 0.0f);
             sideways += side ? 1 : 0;
         }
@@ -232,6 +250,7 @@ namespace Mahjong::View {
 
             float width = 0.0f;
             for(const Slot& slot : slots) {
+                SetShadow(slot.tile, seat != 0);
                 if(!slot.stacked) {
                     width += slot.sideways ? Dim::TileHeight : Dim::TileWidth;
                 }

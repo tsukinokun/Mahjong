@@ -112,3 +112,29 @@ TEST(TableLayout_WallsFitInsideTheHands) {
         CHECK(!AnyOverlap(walls, melds));
     }
 }
+
+TEST(TableLayout_CameraNumbersAgree) {
+    CHECK(std::abs(Eye::Focal - 360.0f / std::tan(Eye::Fov * 0.5f * 3.14159265f / 180.0f)) < 0.5f);
+}
+
+TEST(TableLayout_RiversLieFlatAndReadable) {
+    const TableLayout layout(4);
+    const float       dy = Eye::TargetY - Eye::Y, dz = -Eye::Z;
+    const float       len = std::sqrt(dy * dy + dz * dz);
+    for(int seat = 0; seat < 4; ++seat) {
+        for(int i = 0; i < 18; ++i) {
+            const Pose pose = layout.RiverPose(seat, i, 0, false);
+            // 絵柄は真上を向き、牌の底は天板に着いている
+            CHECK(float(Rotate(pose.rotation, hlslpp::float3(0, 1, 0)).y) > 0.999f);
+            CHECK(std::abs(float(pose.position.y) - Dim::TileThickness * 0.5f * pose.scale - Dim::TableTop) < 0.0005f);
+            // 画面で見える大きさ（奥の席のいちばん奥でも、つぶれずに読める）と、手前の手牌に隠れないこと
+            const float vy = float(pose.position.y) - Eye::Y, vz = float(pose.position.z) - Eye::Z;
+            const float depth = (vy * dy + vz * dz) / len;
+            const float px    = Eye::Focal * pose.scale / depth;
+            CHECK(px * Dim::TileWidth > 24.5f);
+            CHECK(px * Dim::TileHeight * -dy / len > 26.5f);
+            const float bottom = 360.0f - Eye::Focal * ((vy * dz - vz * dy) / len) / depth + px * Dim::TileHeight * 0.5f * -dy / len;
+            CHECK(bottom < 609.0f);
+        }
+    }
+}

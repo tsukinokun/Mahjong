@@ -65,6 +65,10 @@ namespace Mahjong::View {
             bool                   hasStick = false;
         };
 
+        //! 牌が影を落とすかを変える
+        void SetShadow(const Tile& tile, bool cast);
+        //! 選んでいる手牌を少し持ち上げる
+        static void Lift(Pose& pose, int seat);
         void LayoutHand(int seat, float duration, float delay = 0.0f);
         void LayoutRiver(int seat, float duration, float lastArc = 0.0f);
         void LayoutMelds(int seat, float duration);

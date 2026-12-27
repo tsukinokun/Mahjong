@@ -20,10 +20,13 @@ namespace Mahjong::View {
     }    // namespace Dim
 
     //! 対局のカメラ（自家の目線。向かいと左右のキャラの頭まで入る）。手前の手牌はこの画面に合わせて置く
+    //! 高く遠い所から狭い画角で見る。河の牌の縦がつぶれず、奥の席の牌も手前とあまり変わらない大きさに見える
     namespace Eye {
-        inline constexpr float Y       = Dim::TableTop + 0.95f;    // 高めから見おろす（低いと、河の牌の縦がつぶれて読めない）
-        inline constexpr float Z       = -0.80f;
-        inline constexpr float TargetY = Dim::TableTop + 0.11f;    // 見る先（x = z = 0）
+        inline constexpr float Y       = Dim::TableTop + 1.853f;
+        inline constexpr float Z       = -1.093f;
+        inline constexpr float TargetY = Dim::TableTop + 0.171f;    // 見る先（x = z = 0）。見おろす角度は 57 度
+        inline constexpr float Fov     = 30.0f;                     // 縦の画角（度）
+        inline constexpr float Focal   = 1343.538f;                 // 画面の px での焦点距離: 360 / tan(Fov / 2)
     }    // namespace Eye
 
     //! 位置と向きと大きさ
@@ -56,7 +59,7 @@ namespace Mahjong::View {
         //! 席0（自家）は卓に置かず、カメラのすぐ前に大きく並べる（open でも同じ場所）
         Pose HandPose(int seat, int index, int count, bool drawn, int meldCount, bool open) const;
         //! 河の牌の大きさ（ほかの牌に対する倍率）。遠くの席の河も読めるように、河だけ大きくする
-        static constexpr float RiverScale = 1.45f;
+        static constexpr float RiverScale = 1.7f;
         //! 河の i 枚目。sidewaysBefore = それより前の同じ行にある横向きの牌の数、sideways = この牌が横向きか
         Pose RiverPose(int seat, int index, int sidewaysBefore, bool sideways) const;
         //! 席0 の副露は手牌の右に、手牌より少し小さく並べる

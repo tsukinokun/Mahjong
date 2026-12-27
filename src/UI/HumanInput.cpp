@@ -32,18 +32,18 @@ namespace Mahjong::UI {
     namespace {
         const hlslpp::float2 kScreen(1280.0f, 720.0f);    // UI の基準の大きさ
 
-        // ボタンの並び（右下から左へ、3 つで次の段へ上がる）
+        // ボタンの並び（右下から左へ、2 つで次の段へ上がる。河にかからない幅）
         constexpr float kButtonRight  = 1252.0f;
         constexpr float kButtonBottom = 554.0f;
         constexpr float kButtonGap    = 14.0f;
         constexpr float kRowStep      = 78.0f;
-        constexpr int   kPerRow       = 3;
+        constexpr int   kPerRow       = 2;
         const hlslpp::float2 kButtonSize(138.0f, 58.0f);
         const hlslpp::float2 kWideSize(168.0f, 58.0f);
         const hlslpp::float2 kWinSize(176.0f, 74.0f);
 
-        // 手番の札（手牌の上）
-        const hlslpp::float2 kNotePos(470.0f, 580.0f);
+        // 手番の札（自分の名札の上）
+        const hlslpp::float2 kNotePos(285.0f, 510.0f);
 
         // そうだんのボタン（自分のキャラの顔の上。押すと同じ所に吹き出しが出る）
         const hlslpp::float2 kAskPos(104.0f, 474.0f);
@@ -51,15 +51,15 @@ namespace Mahjong::UI {
         // 安全・あぶないの印（手牌の左上のかど）と、その説明の札
         const hlslpp::float2 kSafetySize(26.0f, 27.0f);
         const hlslpp::float2 kSafetyOffset(-21.0f, -5.0f);
-        const hlslpp::float2 kLegendPos(500.0f, 582.0f);
+        const hlslpp::float2 kLegendPos(290.0f, 510.0f);
 
-        // 待ちの表示（自分の河の右。左の端をそろえる）
-        constexpr float kWaitLeft   = 756.0f;
+        // 待ちの表示（右の席の河の右下。左の端をそろえる）
+        constexpr float kWaitLeft   = 884.0f;
         constexpr float kWaitY      = 542.0f;
         constexpr float kWaitHeight = 118.0f;
         constexpr float kWaitStep   = 44.0f;
         constexpr float kWaitChipH  = 46.0f;
-        constexpr int   kWaitPerRow = 7;        // これより多い待ち（国士や九蓮）は2段に分ける
+        constexpr int   kWaitPerRow = 4;        // これより多い待ちは段を分ける
         constexpr float kWaitRowH   = 74.0f;
 
         //! "456s" の形（数牌3枚、赤は 0）
@@ -336,7 +336,7 @@ namespace Mahjong::UI {
     void HumanInput::LayoutButtons() {
         auto&     registry = m_scene->GetRegistry();
         const int count    = static_cast<int>(m_buttonActions.size());
-        // 右下が最後のボタン（スキップ）。右から左へ並べ、3 つで上の段へ
+        // 右下が最後のボタン（スキップ）。右から左へ並べ、2 つで上の段へ
         float x   = kButtonRight;
         int   row = 0;
         int   col = 0;
@@ -603,10 +603,10 @@ namespace Mahjong::UI {
         const int   count = std::min(static_cast<int>(view.waits.types.size()), kMaxWaits);
         const auto [title, warn] = WaitTitle(view.waits.limit, view.preview, view.canRiichi);
         const float titleWidth   = 14.5f * static_cast<float>(CountLetters(title));
-        const int   rows         = count > kWaitPerRow ? 2 : 1;
+        const int   rows         = std::max(1, (count + kWaitPerRow - 1) / kWaitPerRow);
         const int   perRow       = (count + rows - 1) / rows;
-        const float extra        = rows == 2 ? kWaitRowH : 0.0f;    // 上へ伸ばす分
-        const float width        = std::max({view.preview ? 132.0f : 96.0f, 30.0f + kWaitStep * static_cast<float>(perRow), 36.0f + titleWidth});
+        const float extra        = static_cast<float>(rows - 1) * kWaitRowH;    // 上へ伸ばす分
+        const float width        = std::max({view.preview ? 132.0f : 96.0f, 30.0f + kWaitStep * static_cast<float>(perRow), 26.0f + titleWidth});
         m_waitRight       = kWaitLeft + width;
         SetSoftSize(*m_scene, m_waitPanel, hlslpp::float2(width, kWaitHeight + extra));
         SetPosition(*m_scene, m_waitPanel.node, hlslpp::float2(kWaitLeft + width * 0.5f, kWaitY - extra * 0.5f));

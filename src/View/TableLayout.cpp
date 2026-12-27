@@ -10,14 +10,15 @@ namespace Mahjong::View {
     namespace {
         constexpr float kPi = 3.14159265358979f;
 
-        constexpr float kHandZ      = -0.36f;
+        constexpr float kHandZ      = -0.40f;
         constexpr float kHandStartX = -0.19f;
         constexpr float kDrawnGap   = 0.01f;
         // 河の1行目の奥の端。横向きの牌が1枚入った行が、隣の席の河に当たらない所
         constexpr float kRiverZ     = -(3.0f * Dim::TileWidth + Dim::TileHeight - Dim::TileWidth) * TableLayout::RiverScale - 0.001f;
         // 山の列の真ん中。河の3行目のすぐ外（相手の手牌との間に収まる）
         constexpr float kWallZ      = kRiverZ - 3.0f * Dim::TileHeight * TableLayout::RiverScale - Dim::TileHeight * 0.5f - 0.004f;
-        constexpr float kMeldZ      = -0.39f;
+        constexpr float kRiverTile  = TableLayout::RiverScale * 0.96f;    // 河の牌そのものの大きさ。並べる間隔より少し小さくして、隣との境目を見せる
+        constexpr float kMeldZ      = -0.4295f;
         constexpr float kMeldShift  = 0.24f;      // 相手の副露を手牌のほうへ寄せる幅（卓の角だと、名札や自家の手牌の陰に入って見えない）
 
         // 自家の手牌と副露（画面の px。1280x720）
@@ -27,7 +28,7 @@ namespace Mahjong::View {
         constexpr float kNearMeldRight  = 1244.0f;
         constexpr float kNearMeldTile   = 46.0f;
         constexpr float kNearBottom     = 708.0f;     // 牌の下の端
-        constexpr float kFocal          = 869.117f;   // 画角 45 度（CameraComponent の既定）: 360 / tan(22.5 度)
+        constexpr float kFocal          = Eye::Focal;
 
         hlslpp::quaternion FacingRotation(TileFacing facing) {
             switch(facing) {
@@ -147,8 +148,8 @@ namespace Mahjong::View {
         const float depth  = sideways ? kWidth : kHeight;
         const float z      = rowFar - kHeight + depth * 0.5f;                  // 手前の端をそろえる
         const TileFacing facing = sideways ? TileFacing::Sideways : TileFacing::FaceUp;
-        Pose             pose   = ToWorld(seat, hlslpp::float3(left + width * 0.5f, FacingHeight(facing) * RiverScale, z), facing);
-        pose.scale              = RiverScale;
+        Pose             pose   = ToWorld(seat, hlslpp::float3(left + width * 0.5f, FacingHeight(facing) * kRiverTile, z), facing);
+        pose.scale              = kRiverTile;
         return pose;
     }
 

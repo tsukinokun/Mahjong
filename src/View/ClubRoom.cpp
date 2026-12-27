@@ -51,6 +51,17 @@ namespace Mahjong::View {
             const float u = t - 1.0f;
             return 1.0f + 2.70158f * u * u * u + 1.70158f * u * u;
         }
+
+        //! 対局での置き場所。見おろすカメラに入るように、棚と床の家具を卓のそばへ寄せる
+        float3 MatchPosition(Spot spot) {
+            switch(spot) {
+                case Spot::ShelfLeft: return float3(-0.55f, kShelfTop, 0.80f);
+                case Spot::ShelfRight: return float3(0.55f, kShelfTop, 0.80f);
+                case Spot::FloorLeft: return float3(-1.20f, 0.0f, 0.62f);
+                case Spot::FloorRight: return float3(1.20f, 0.0f, 0.62f);
+                default: return SpotPosition(spot);
+            }
+        }
     }    // namespace
 
     float3 ClubRoom::MarkPosition(Spot spot) {
@@ -88,10 +99,11 @@ namespace Mahjong::View {
         }
     }
 
-    void ClubRoom::Build(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club) {
+    void ClubRoom::Build(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club, Layout layout) {
         using Dim::TableHalf;
         using Dim::TableTop;
         m_scene   = &scene;
+        auto at   = [layout](Spot spot) { return layout == Layout::Match ? MatchPosition(spot) : SpotPosition(spot); };
         auto cube = [&](const float3& position, const float3& size, float r, float g, float b) {
             PaintToon(scene, CreatePrimitive(scene, PrimitiveShape::Cube, position, size), r, g, b);
         };
@@ -106,7 +118,7 @@ namespace Mahjong::View {
         cube(float3(0, 0.55f, kWallZ - 0.015f), float3(16, 0.025f, 0.04f), 0.86f, 0.68f, 0.54f);
         // 左右の棚
         for(const Spot spot : {Spot::ShelfLeft, Spot::ShelfRight}) {
-            const float3 top = SpotPosition(spot);
+            const float3 top = at(spot);
             const float  x   = float(top.x), z = float(top.z);
             cube(float3(x, kShelfTop * 0.5f - 0.01f, z), float3(0.29f, kShelfTop - 0.02f, 0.22f), 0.80f, 0.60f, 0.46f);
             cube(float3(x, kShelfTop - 0.012f, z), float3(0.33f, 0.024f, 0.25f), 0.90f, 0.70f, 0.53f);
@@ -124,8 +136,8 @@ namespace Mahjong::View {
         for(int side = 0; side < 4; ++side) {
             const float s   = side < 2 ? 1.0f : -1.0f;
             const bool  onX = side % 2 == 0;
-            const float at  = s * (TableHalf + 0.025f);
-            cube(onX ? float3(at, TableTop + 0.005f, 0) : float3(0, TableTop + 0.005f, at),
+            const float edge = s * (TableHalf + 0.025f);
+            cube(onX ? float3(edge, TableTop + 0.005f, 0) : float3(0, TableTop + 0.005f, edge),
                  onX ? float3(0.05f, 0.03f, TableHalf * 2 + 0.1f) : float3(TableHalf * 2 + 0.1f, 0.03f, 0.05f), 0.86f, 0.64f, 0.48f);
         }
 
@@ -136,7 +148,7 @@ namespace Mahjong::View {
             const Spot spot = static_cast<Spot>(i);
             Place&     place = m_places[i];
             place.root       = scene.CreateEntity();
-            registry.AddComponent<TransformComponent>(place.root).position = SpotPosition(spot);
+            registry.AddComponent<TransformComponent>(place.root).position = at(spot);
             Show(spot, club.At(spot), false);
         }
     }
