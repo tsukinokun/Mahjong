@@ -17,7 +17,7 @@ namespace Mahjong::UI {
     namespace {
         constexpr int        kSort = 70;
         const hlslpp::float2 kPanelPos(640.0f, 360.0f);
-        const hlslpp::float2 kPanelSize(780.0f, 600.0f);
+        const hlslpp::float2 kPanelSize(780.0f, 620.0f);
         constexpr float      kLabelX   = -270.0f;
         constexpr float      kOptionX0 = -130.0f;    // 最初の選択肢の左端
         constexpr float      kRowTop   = -189.0f;
@@ -87,7 +87,8 @@ namespace Mahjong::UI {
         y += kRowStep;
         m_length = MakeRow("対局", y, {"半荘戦", "東風戦"}, Theme::Lavender());
 
-        m_close = MakeSoftButton(scene, Skin::Pill, "とじる", hlslpp::float2(0, 248), hlslpp::float2(200, 62), Theme::Mint(), m_panel.body, kSort + 6, 0.72f);
+        MakeLabel(scene, "キー：左右でえらぶ・Enter で打つ・Space でスキップ・Tab で捨て牌・Esc でやめる", hlslpp::float2(0, 220), hlslpp::float2(750, 28), 0.48f, m_panel.body, kSort + 4);
+        m_close = MakeSoftButton(scene, Skin::Pill, "とじる", hlslpp::float2(0, 264), hlslpp::float2(190, 54), Theme::Mint(), m_panel.body, kSort + 6, 0.72f);
         Motion::Idle(registry, m_close.soft.body, Motion::Bouncy(), 3003);
         SetVisible(scene, m_root, false);
     }

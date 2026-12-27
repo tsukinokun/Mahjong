@@ -15,6 +15,7 @@
 #include "View/TableLayout.hpp"
 #include "View/ToonPaint.hpp"
 
+#include <Tsukino/Core/Input/InputSystem.hpp>
 #include <Tsukino/Core/Log.hpp>
 #include <Tsukino/EngineIntegration/EngineAPI.hpp>
 #include <Tsukino/EngineIntegration/EngineContext.hpp>
@@ -96,23 +97,52 @@ namespace Mahjong::Scenes {
             m_input.SetAssist(m_settings.assist, seated.at(m_settings.humanSeat).id, [this](const std::string& text) { m_presenter.Advise(text); });
         }
         m_rivers.Initialize(m_scene, seated, m_settings.humanSeat, &m_presenter.Sounds());
+        m_leave.Initialize(m_scene, m_settings.humanSeat >= 0 && m_settings.keepBond, &m_presenter.Sounds());
         Tsukino::Core::Log::Info("GameScene: initialized (seed " + std::to_string(m_settings.seed) + ", human " +
                                  std::to_string(m_settings.humanSeat) + ")");
+    }
+
+    void GameScene::Leave(EngineAPI& api) {
+        if(m_challenge != nullptr) {
+            api.ChangeScene(std::make_unique<ChallengeScene>(m_settings.cast[1], m_settings.cast[0]));
+            return;
+        }
+        api.ChangeScene(std::make_unique<TitleScene>());
     }
 
     void GameScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_scene.Update(deltaTime);
         m_presenter.Update(deltaTime);
 
-        // 結果画面のボタン（次へ／タイトルへ）
-        if(m_presenter.Result().ButtonClicked()) {
+        const auto* keys    = GetEngineContext(m_scene).inputSystem;
+        auto        pressed = [keys](Tsukino::Input::KeyCode key) { return keys != nullptr && keys->IsKeyPressed(key); };
+
+        // 途中でやめる。確かめている間は対局を止める
+        bool escape = pressed(Tsukino::Input::KeyCode::Escape);
+        if(escape && m_rivers.IsOpen()) {    // 一覧が出ていれば、まずそれを閉じる
+            m_rivers.Close();
+            escape = false;
+        }
+        const bool wasAsking = m_leave.IsOpen();
+        if(m_leave.Update(!m_driver->IsFinished(), escape)) {
+            Tsukino::Core::Log::Info("GameScene: left the match");
+            Leave(api);
+            return;
+        }
+        if(wasAsking || m_leave.IsOpen()) {
+            return;
+        }
+
+        // 結果画面のボタン（次へ／タイトルへ）。Space は、演出の途中なら飛ばし、出そろっていれば押す
+        bool next = m_presenter.Result().ButtonClicked();
+        if(m_settings.humanSeat >= 0 && pressed(Tsukino::Input::KeyCode::Space)) {
+            next = next || m_presenter.Result().ButtonReady();
+            m_presenter.Result().Skip();
+        }
+        if(next) {
             m_presenter.Sounds().Play(View::Sfx::Button, 0.6f);
             if(m_driver->IsFinished()) {
-                if(m_challenge != nullptr) {
-                    api.ChangeScene(std::make_unique<ChallengeScene>(m_settings.cast[1], m_settings.cast[0]));
-                    return;
-                }
-                api.ChangeScene(std::make_unique<TitleScene>());
+                Leave(api);
                 return;
             }
             m_driver->Confirm();
@@ -125,6 +155,7 @@ namespace Mahjong::Scenes {
                 m_driver->Confirm();
             }
         }
+        m_input.SetKeysEnabled(!m_rivers.IsOpen());
         m_input.Update(*m_driver, m_presenter.Table());
         m_driver->Update(deltaTime);
         // 捨て牌の一覧。鳴きやロンを選ぶ場面になったら1度閉じて、ボタンを見落とさないようにする（開き直すのは自由）

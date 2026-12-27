@@ -5,6 +5,7 @@
 #pragma once
 #include "Game/MatchDriver.hpp"
 #include "UI/HumanInput.hpp"
+#include "UI/LeavePanel.hpp"
 #include "UI/RiverPanel.hpp"
 #include "UI/RequestCard.hpp"
 #include "View/ClubRoom.hpp"
@@ -51,6 +52,8 @@ namespace Mahjong::Scenes {
 
     private:
         void BuildRoom();
+        //! 対局の後（途中でやめたときも）に戻る画面へ
+        void Leave(Tsukino::EngineIntegration::EngineAPI& api);
         //! 半荘を打ち終えたら仲良し度を増やし、結果の画面に出す
         void GrowFriendship();
         //! おみやげとお願いを「もふもふ荘」の記録に入れ、結果の画面に出す
@@ -71,6 +74,7 @@ namespace Mahjong::Scenes {
         View::MatchPresenter                m_presenter;
         UI::HumanInput                      m_input;
         UI::RiverPanel                      m_rivers;
+        UI::LeavePanel                      m_leave;
         bool                                m_choosingCall = false;    // 前のフレームで、鳴くかどうかを選んでいたか
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};

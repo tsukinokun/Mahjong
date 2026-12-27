@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <sstream>
 
 namespace Mahjong::Debug {
@@ -18,7 +19,12 @@ namespace Mahjong::Debug {
         std::string        item;
         while(std::getline(list, item, ';')) {
             Step step;
-            if(std::sscanf(item.c_str(), "%f,%f@%f", &step.x, &step.y, &step.at) != 3) {
+            const auto at = item.find('@');
+            if(at != std::string::npos && item.find(',') == std::string::npos) {
+                step.key = static_cast<int>(SDL_GetKeyFromName(item.substr(0, at).c_str()));
+                step.at  = std::strtof(item.c_str() + at + 1, nullptr);
+            }
+            if(step.key == 0 && std::sscanf(item.c_str(), "%f,%f@%f", &step.x, &step.y, &step.at) != 3) {
                 Tsukino::Core::Log::Warn("ClickScript: cannot read '" + item + "'");
                 continue;
             }
@@ -43,6 +49,21 @@ namespace Mahjong::Debug {
         SDL_free(windows);
 
         SDL_Event event{};
+        if(step.key != 0) {
+            if(step.phase == 0) {
+                return;
+            }
+            event.type         = step.phase == 1 ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            event.key.windowID = id;
+            event.key.key      = static_cast<SDL_Keycode>(step.key);
+            event.key.scancode = SDL_GetScancodeFromKey(event.key.key, nullptr);
+            event.key.down     = step.phase == 1;
+            SDL_PushEvent(&event);
+            if(step.phase == 2) {
+                Tsukino::Core::Log::Info(std::string("Key: ") + SDL_GetKeyName(event.key.key));
+            }
+            return;
+        }
         if(step.phase == 0) {
             event.type            = SDL_EVENT_MOUSE_MOTION;
             event.motion.windowID = id;

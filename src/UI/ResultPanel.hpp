@@ -45,6 +45,10 @@ namespace Mahjong::UI {
         void Update(float deltaTime);
 
         bool ButtonClicked() const;
+        //! ボタンを押せる状態か（演出が終わって、ボタンが出ている）
+        bool ButtonReady() const;
+        //! 演出の途中なら、最後まで飛ばす
+        void Skip();
 
     private:
         static constexpr int kMaxHand  = 18;

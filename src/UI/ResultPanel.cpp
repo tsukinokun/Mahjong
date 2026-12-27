@@ -641,6 +641,14 @@ namespace Mahjong::UI {
     }
 
     bool ResultPanel::ButtonClicked() const {
-        return m_showButton && IsVisible(*m_scene, m_root) && m_next >= m_steps.size() && Clicked(*m_scene, m_button.soft.body);
+        return ButtonReady() && Clicked(*m_scene, m_button.soft.body);
+    }
+
+    bool ResultPanel::ButtonReady() const { return m_showButton && IsVisible(*m_scene, m_root) && m_next >= m_steps.size(); }
+
+    void ResultPanel::Skip() {
+        if(IsVisible(*m_scene, m_root) && m_next < m_steps.size()) {
+            FinishAll();
+        }
     }
 }    // namespace Mahjong::UI
