@@ -546,11 +546,15 @@ namespace Mahjong {
         }
 
         // ロンを選ばなかった人は見逃し
-        for(int seat : m_waitingSeats) {
-            const auto legal = ResponseActions(seat);
-            const bool couldRon = std::any_of(legal.begin(), legal.end(), [](const Action& a) { return a.type == ActionType::Ron; });
-            if(couldRon && m_responses[seat] && m_responses[seat]->type != ActionType::Ron) {
-                PlayerState& p = m_players[seat];
+        // （役が無くてロンできなかった人も、当たり牌の形なら同じ）
+        for(int seat = 0; seat < PlayerCount(); ++seat) {
+            if(seat == m_discarder || (m_responses[seat] && m_responses[seat]->type == ActionType::Ron)) {
+                continue;
+            }
+            PlayerState& p      = m_players[seat];
+            TileCounts   counts = p.hand.ConcealedCounts();
+            ++counts[m_respondTile.type];
+            if(Shanten(counts, p.hand.MeldCount()) == -1) {
                 (p.riichi ? p.riichiFuriten : p.tempFuriten) = true;
             }
         }

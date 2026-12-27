@@ -271,3 +271,32 @@ TEST(Round_PassWithoutTile) {
     CHECK(round.LegalActions(1).empty() || FindAction(round.LegalActions(1), ActionType::Discard) != nullptr);
     CHECK(round.CurrentSeat() == 1 && round.Player(1).hand.MeldCount() == 0);
 }
+
+TEST(Round_PassedTileWithoutYakuIsFuriten) {
+    // 席1（南家）は 西・白のシャンポン待ち。西は役が無くてロンできないが、見送ると同じ巡目は白でもロンできない
+    Round round(RuleConfig{}, MakeSetup(StackWall({"", "123m456p789s3355z", "", ""}, "8p8p3z5z8p8p5z")));
+    round.Start();
+    auto discardDrawn = [&](int seat) {
+        CHECK(round.CurrentSeat() == seat);
+        CHECK(round.Submit(Action{ActionType::Discard, seat, round.DrawnTile(), {}}));
+    };
+    discardDrawn(0);
+    PassAll(round);
+    discardDrawn(1);
+    PassAll(round);
+    CHECK(!round.Player(1).tempFuriten);
+    discardDrawn(2);    // 西
+    CHECK(FindAction(round.LegalActions(1), ActionType::Ron) == nullptr);
+    PassAll(round);
+    CHECK(round.Player(1).tempFuriten);
+    discardDrawn(3);    // 白
+    CHECK(FindAction(round.LegalActions(1), ActionType::Ron) == nullptr);
+    PassAll(round);
+    discardDrawn(0);
+    PassAll(round);
+    discardDrawn(1);    // 自分が打つと、フリテンは終わる
+    PassAll(round);
+    CHECK(!round.Player(1).tempFuriten);
+    discardDrawn(2);    // 白
+    CHECK(FindAction(round.LegalActions(1), ActionType::Ron) != nullptr);
+}
