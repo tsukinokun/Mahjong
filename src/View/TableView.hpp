@@ -60,6 +60,7 @@ namespace Mahjong::View {
             bool                   drawn = false;
             bool                   open  = false;
             std::vector<ViewMeld>  melds;
+            std::vector<Tile>      kita;    // 抜いた北
             std::vector<RiverTile> river;
             Tsukino::ECS::Entity   riichiStick{};
             bool                   hasStick = false;

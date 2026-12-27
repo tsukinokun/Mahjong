@@ -200,8 +200,7 @@ namespace {
     }
 
     void PlayMatches(int playerCount, int startingPoints, int matches) {
-        RuleConfig rules;
-        rules.playerCount    = playerCount;
+        RuleConfig rules     = playerCount == 3 ? RuleConfig::ThreePlayers() : RuleConfig{};
         rules.startingPoints = startingPoints;
         rules.returnPoints   = startingPoints;
         int totalWins = 0, totalRounds = 0;

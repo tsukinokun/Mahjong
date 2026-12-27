@@ -4,7 +4,7 @@
 //!
 //! 1ユニット = 1m。卓の中心が原点（高さは天板の上面）。
 //! 席の座標系: 席の人から見て +x が右、+z が卓の中心（奥）、+y が上。席0 は世界の -Z 側に座る。
-//! 席 s の座標系は席0 の座標系を Y 軸まわりに -90°*s 回したもの（手番の順に反時計回り）。
+//! 辺 d の座標系は席0 の座標系を Y 軸まわりに -90°*d 回したもの（手番の順に反時計回り）。席と辺の対応は SideOf。
 //! 牌の座標系（表向きに寝かせたとき）: 幅が x、絵柄の縦が z（絵柄の上が +z）、厚みが y（表が +y）。
 //-------------------------------------------------------------
 #pragma once
@@ -28,6 +28,9 @@ namespace Mahjong::View {
         inline constexpr float Fov     = 30.0f;                     // 縦の画角（度）
         inline constexpr float Focal   = 1343.538f;                 // 画面の px での焦点距離: 360 / tan(Fov / 2)
     }    // namespace Eye
+
+    //! 席が卓のどの辺か（0 = 手前、1 = 右、2 = 奥、3 = 左）。三人打ちは奥を空け、下家を右、上家を左に置く
+    constexpr int SideOf(int seat, int playerCount) { return playerCount == 3 && seat == 2 ? 3 : seat; }
 
     //! 位置と向きと大きさ
     struct Pose {
@@ -67,6 +70,8 @@ namespace Mahjong::View {
         Pose MeldTilePose(int seat, float leftX, bool sideways, bool faceDown, bool stacked) const;
         //! 副露を並べ始める右端（席の座標系の x）
         static constexpr float MeldRightEdge = 0.43f;
+        //! 抜いた北の index 枚目。相手は河の右の空いた角に2枚ずつ2段、席0 は手牌の左に並べる
+        Pose KitaPose(int seat, int index) const;
         //! リーチ棒
         Pose RiichiStickPose(int seat) const;
 

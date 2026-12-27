@@ -308,8 +308,8 @@ TEST(Adviser_AlwaysLegalThroughMatch) {
         }
         match.FinishRound();
     }
-    for(int count : kinds) {
-        CHECK(count > 0);
+    for(int kind = 0; kind < static_cast<int>(kinds.size()); ++kind) {
+        CHECK((kinds[kind] > 0) == (kind != static_cast<int>(AI::AdviceKind::Kita)));    // 北抜きは三人打ちだけ（SanmaTests）
     }
 }
 

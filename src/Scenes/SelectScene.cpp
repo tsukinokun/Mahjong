@@ -33,13 +33,17 @@ namespace Mahjong::Scenes {
         constexpr float kPi         = 3.14159265358979f;
         constexpr float kStageY     = 0.72f;
         constexpr float kPlayerX    = -0.50f;
-        constexpr float kRivalX[3]  = {-0.42f, 0.0f, 0.42f};
+        constexpr float kRivalStep  = 0.42f;    // 舞台の相手の間隔
         constexpr int   kCardColumns = 5;
         const float2    kCardSize(232.0f, 78.0f);
         const float2    kCardStep(244.0f, 82.0f);
         constexpr float kCardTop    = 582.0f;    // 1段目の真ん中
         const float2    kProfileSize(610.0f, 410.0f);
-        const float2    kSlotPos[3] = {float2(312, 492), float2(640, 492), float2(968, 492)};
+
+        //! 相手が count 人のとき、slot 番目の真ん中からのずれ（-1〜1）
+        float SlotOffset(int slot, int count) { return static_cast<float>(slot) - static_cast<float>(count - 1) * 0.5f; }
+        //! 相手の名札の場所。舞台のキャラの足もとに合わせる
+        float2 SlotPos(int slot, int count) { return float2(640.0f + 328.0f * SlotOffset(slot, count), 492.0f); }
 
         UI::Motion::IdleStyle Tilted(UI::Motion::IdleStyle style, float degrees) {
             style.tiltDeg = degrees;
@@ -69,6 +73,8 @@ namespace Mahjong::Scenes {
         for(int& rival : m_rivals) {    // 記録を消したときなど、まだ来ていない子が残っていたら外す
             rival = IsAway(rival) ? -1 : rival;
         }
+        m_need = m_user.sanma ? 2 : kRivals;
+        std::fill(m_rivals.begin() + m_need, m_rivals.end(), kUnused);
         m_greeting = static_cast<int>(std::time(nullptr) % 3);
 
         BuildStage();
@@ -83,11 +89,11 @@ namespace Mahjong::Scenes {
         m_back = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "もどる", float2(104, 48), float2(150, 54), UI::Theme::Milk(), entt::null, 20, 0.56f);
         UI::Motion::Idle(registry, m_back.soft.body, Tilted(UI::Motion::Bouncy(), 2.0f), 4001);
 
-        for(int i = 0; i < kRivals; ++i) {
-            m_slots[i]     = UI::MakeSoft(m_scene, UI::Skin::Pill, kSlotPos[i], float2(210, 50), UI::Theme::Milk(), entt::null, 14);
+        for(int i = 0; i < m_need; ++i) {
+            m_slots[i]     = UI::MakeSoft(m_scene, UI::Skin::Pill, SlotPos(i, m_need), float2(210, 50), UI::Theme::Milk(), entt::null, 14);
             m_slotTexts[i] = UI::MakeLabel(m_scene, "", float2(0, -2), float2(200, 48), 0.54f, m_slots[i].body, 17);
             UI::Motion::Idle(registry, m_slots[i].body, Tilted(UI::Motion::Bouncy(), i == 1 ? 1.5f : -1.5f), 4010 + static_cast<std::uint32_t>(i));
-            m_bubbles[i].Initialize(m_scene, float2(float(kSlotPos[i].x) - 10.0f, 128.0f), UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(), entt::null, 26,
+            m_bubbles[i].Initialize(m_scene, float2(float(SlotPos(i, m_need).x) - 10.0f, 128.0f), UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(), entt::null, 26,
                                     4020 + static_cast<std::uint32_t>(i));
         }
         m_playerBubble.Initialize(m_scene, float2(300, 140), UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(), entt::null, 26, 4030);
@@ -223,7 +229,7 @@ namespace Mahjong::Scenes {
         UI::SetVisible(m_scene, m_random.soft.node, false);
         UI::SetVisible(m_scene, m_request.soft.node, false);
         UI::SetVisible(m_scene, m_start.soft.node, false);
-        for(int i = 0; i < kRivals; ++i) {
+        for(int i = 0; i < m_need; ++i) {
             UI::SetVisible(m_scene, m_slots[i].node, false);
             m_bubbles[i].Hide();
         }
@@ -260,7 +266,7 @@ namespace Mahjong::Scenes {
         UI::SetVisible(m_scene, m_random.soft.node, true);
         m_playerBubble.Hide();
         auto& registry = m_scene.GetRegistry();
-        for(int i = 0; i < kRivals; ++i) {
+        for(int i = 0; i < m_need; ++i) {
             UI::SetVisible(m_scene, m_slots[i].node, true);
             UI::Motion::PopIn(registry, m_slots[i].body, 0.08f * static_cast<float>(i));
         }
@@ -315,9 +321,9 @@ namespace Mahjong::Scenes {
         } else {
             const auto empty = std::find(m_rivals.begin(), m_rivals.end(), -1);
             if(empty == m_rivals.end()) {
-                // 3人そろっているときは、だれかを外してもらう
-                for(const auto& s : m_slots) {
-                    UI::Motion::Wiggle(m_scene.GetRegistry(), s.body, 6.0f);
+                // 相手がそろっているときは、だれかを外してもらう
+                for(int i = 0; i < m_need; ++i) {
+                    UI::Motion::Wiggle(m_scene.GetRegistry(), m_slots[i].body, 6.0f);
                 }
                 return;
             }
@@ -340,11 +346,11 @@ namespace Mahjong::Scenes {
         }
         Tsukino::Core::Math::Random random(static_cast<std::uint64_t>(std::time(nullptr)), static_cast<std::uint64_t>(++m_greeting));
         random.Shuffle(others);
-        std::copy_n(others.begin(), kRivals, m_rivals.begin());
+        std::copy_n(others.begin(), m_need, m_rivals.begin());
         RefreshStage();
         RefreshCards();
-        for(auto& bubble : m_bubbles) {
-            bubble.Hide();
+        for(int i = 0; i < m_need; ++i) {
+            m_bubbles[i].Hide();
         }
         Greet(m_rivals[1], 1);
     }
@@ -359,13 +365,13 @@ namespace Mahjong::Scenes {
             if(!m_rivalStep && i == m_player) {
                 mascot.PlaceAt(float3(kPlayerX, kStageY, 0), kPi - 0.25f);
             } else if(m_rivalStep && slot != m_rivals.end()) {
-                const float x = kRivalX[slot - m_rivals.begin()];
+                const float x = kRivalStep * SlotOffset(static_cast<int>(slot - m_rivals.begin()), m_need);
                 mascot.PlaceAt(float3(x, kStageY, 0), kPi + x * 0.6f);
             } else {
                 mascot.PutAway();
             }
         }
-        for(int i = 0; i < kRivals; ++i) {
+        for(int i = 0; i < m_need; ++i) {
             const int index = m_rivals[i];
             UI::SetText(m_scene, m_slotTexts[i], index < 0 ? "あと" + std::to_string(std::count(m_rivals.begin(), m_rivals.end(), -1)) + "人" : m_characters[index].name);
             UI::SetSoftColor(m_scene, m_slots[i], index < 0 ? UI::Theme::Milk() : UI::Theme::Hex(m_characters[index].accent));
@@ -424,9 +430,24 @@ namespace Mahjong::Scenes {
         return true;
     }
 
+    std::array<int, 4> SelectScene::CastToSave() const {
+        std::array<int, 4> cast{m_player, m_rivals[0], m_rivals[1], m_rivals[2]};
+        if(cast[3] == kUnused) {
+            auto               used       = [&](int index) { return std::find(cast.begin(), cast.end(), index) != cast.end(); };
+            const auto&        before     = m_user.cast;
+            const auto         kept       = std::find_if(before.rbegin(), before.rend(), [&](int index) { return !used(index) && !IsAway(index); });
+            int                substitute = 0;
+            while(used(substitute)) {
+                ++substitute;
+            }
+            cast[3] = kept != before.rend() ? *kept : substitute;
+        }
+        return cast;
+    }
+
     void SelectScene::StartMatch(EngineAPI& api) {
         m_user      = Game::LoadSettings();
-        m_user.cast = {m_player, m_rivals[0], m_rivals[1], m_rivals[2]};
+        m_user.cast = CastToSave();
         if(!m_autoPlay) {    // 確かめるための自動の選択は残さない
             Game::SaveSettings(m_user);
         }
@@ -435,7 +456,7 @@ namespace Mahjong::Scenes {
         settings.seed      = static_cast<std::uint64_t>(std::time(nullptr));
         settings.humanSeat = 0;
         settings.speed     = m_user.SpeedScale();
-        settings.rules     = m_user.ApplyTo(RuleConfig{});
+        settings.rules     = m_user.Rules();
         settings.cast      = m_user.cast;
         settings.showTells = m_user.showTells;
         settings.assist    = m_user.assist;

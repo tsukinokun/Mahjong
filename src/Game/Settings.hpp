@@ -18,8 +18,9 @@ namespace Mahjong::Game {
         bool showTells   = true;    //!< くせ（読みのヒント）を見せる
         int  assist      = 1;       //!< アシスト（そうだん）。0 = なし、1 = きいたら、2 = いつも
         bool tonpuusen   = false;   //!< 東風戦（false なら半荘戦）
+        bool sanma       = false;   //!< 三人打ち（false なら四人打ち）
 
-        std::array<int, 4> cast = {3, 0, 1, 2};    //!< 顔ぶれ（Character::AllCharacters() の番号。先頭が自分のキャラ、続いて相手3人）
+        std::array<int, 4> cast = {3, 0, 1, 2};    //!< 顔ぶれ（Character::AllCharacters() の番号。先頭が自分のキャラ、続いて相手3人。三人打ちは先頭の3人だけ使う）
 
         //! 演出の速さの倍率
         float SpeedScale() const;
@@ -27,8 +28,10 @@ namespace Mahjong::Game {
         float VolumeScale() const;
         //! UI の動きの強さ（0〜1）
         float MotionAmount() const { return calmMotion ? 0.35f : 1.0f; }
-        //! ルールに反映する
-        RuleConfig ApplyTo(RuleConfig rules) const;
+        //! 対局のルール
+        RuleConfig Rules() const;
+        //! 対局の形（例: 四人打ち 半荘戦）
+        std::string FormatName() const;
     };
 
     //! 顔ぶれが正しいか（番号が範囲内で、同じ子がいない）

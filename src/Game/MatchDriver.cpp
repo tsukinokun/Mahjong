@@ -17,6 +17,7 @@ namespace Mahjong::Game {
         , m_humanSeat(humanSeat)
         , m_presenter(presenter) {
         m_tally.SetStart(rules.startingBonus);
+        m_tally.SetTable(rules.playerCount, rules.startingPoints);
         for(int seat = 0; seat < rules.playerCount; ++seat) {
             // 人の席の CPU は、おまかせ（SuggestForHuman）のときだけ使う
             m_cpus.emplace_back(profiles.at(seat), seed * 131 + static_cast<std::uint64_t>(seat));

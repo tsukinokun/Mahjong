@@ -80,6 +80,9 @@ namespace Mahjong::AI {
     };
     std::vector<CallOption> EvaluateCalls(const Round& round, int seat, const std::vector<Action>& legal);
 
+    //! 北を抜くなら、その行動（抜けない・抜かない方がよいなら nullptr）。bestShanten は切った後の一番進んだ向聴数、fold は降りているか
+    const Action* PickKita(const Round& round, int seat, const std::vector<Action>& legal, int bestShanten, bool fold);
+
     //! 押すか降りるか。true なら降りる（aggression は CpuProfile と同じ 0〜1）
     bool ShouldFold(const Round& round, int seat, int shanten, float aggression);
 }    // namespace Mahjong::AI

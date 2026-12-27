@@ -124,13 +124,23 @@ namespace Mahjong::Scenes {
         {
             const UI::Soft ribbon =
                 UI::MakeSoft(m_scene, UI::Skin::Pill, hlslpp::float2(640, 330), hlslpp::float2(300, 58), UI::Theme::Lavender(), entt::null, 5);
-            m_subtitle = UI::MakeLabel(m_scene, m_user.tonpuusen ? "四人打ち 東風戦" : "四人打ち 半荘戦", hlslpp::float2(0, -3), hlslpp::float2(300, 58),
+            m_subtitle = UI::MakeLabel(m_scene, m_user.FormatName(), hlslpp::float2(0, -3), hlslpp::float2(300, 58),
                                        0.62f, ribbon.body, 7);
             UI::Motion::IdleStyle style = UI::Motion::Bouncy();
             style.tiltDeg               = -1.5f;
             UI::Motion::Idle(registry, ribbon.body, style, seed++);
             UI::Motion::PopIn(registry, ribbon.body, delay);
             delay += 0.15f;
+            // 人数はここで切り替えられる
+            const char* const names[] = {"4人", "3人"};
+            for(int i = 0; i < 2; ++i) {
+                m_players[i]  = UI::MakeSoftButton(m_scene, UI::Skin::Pill, names[i], hlslpp::float2(852.0f + 94.0f * static_cast<float>(i), 332.0f), hlslpp::float2(86, 52),
+                                                   UI::Theme::Milk(), entt::null, 20, 0.56f);
+                style.tiltDeg = i == 0 ? 2.0f : -2.0f;
+                UI::Motion::Idle(registry, m_players[i].soft.body, style, seed++);
+                UI::Motion::PopIn(registry, m_players[i].soft.body, delay);
+            }
+            RefreshFormat();
         }
 
         // 雲のボタン。大きさと高さを少しずつ変える
@@ -178,6 +188,13 @@ namespace Mahjong::Scenes {
         }
     }
 
+    void TitleScene::RefreshFormat() {
+        UI::SetText(m_scene, m_subtitle, m_user.FormatName());
+        for(int i = 0; i < 2; ++i) {
+            UI::SetSoftColor(m_scene, m_players[i].soft, m_user.sanma == (i == 1) ? UI::Theme::Hiyoko() : UI::Theme::Milk());
+        }
+    }
+
     void TitleScene::OnUpdate(EngineAPI& api, float deltaTime) {
         m_scene.Update(deltaTime);
 
@@ -193,7 +210,7 @@ namespace Mahjong::Scenes {
         if(m_settingsPanel.IsOpen()) {
             if(m_settingsPanel.Update()) {
                 m_user = m_settingsPanel.Settings();
-                UI::SetText(m_scene, m_subtitle, m_user.tonpuusen ? "四人打ち 東風戦" : "四人打ち 半荘戦");
+                RefreshFormat();
                 UI::Motion::Bump(m_scene.GetRegistry(), m_logo[0], 0.1f);
             }
             return;
@@ -202,6 +219,16 @@ namespace Mahjong::Scenes {
             m_sounds.Play(View::Sfx::Button, 0.6f);
             m_settingsPanel.Open(m_user);
             return;
+        }
+        for(int i = 0; i < 2; ++i) {
+            if(UI::Clicked(m_scene, m_players[i].soft.body)) {
+                m_sounds.Play(View::Sfx::Button, 0.6f);
+                m_user.sanma = i == 1;
+                Game::SaveSettings(m_user);
+                RefreshFormat();
+                UI::Motion::Bump(m_scene.GetRegistry(), m_players[i].soft.body, 0.2f);
+                return;
+            }
         }
         const bool play  = UI::Clicked(m_scene, m_play.soft.body);
         const bool watch = UI::Clicked(m_scene, m_watch.soft.body);
@@ -232,7 +259,7 @@ namespace Mahjong::Scenes {
             settings.humanSeat = -1;
             settings.cast      = m_user.cast;
             settings.speed     = m_user.SpeedScale();
-            settings.rules     = m_user.ApplyTo(RuleConfig{});
+            settings.rules     = m_user.Rules();
             api.ChangeScene(std::make_unique<GameScene>(settings));
             return;
         }

@@ -37,12 +37,15 @@ namespace Mahjong {
         return m_tiles[m_next++];
     }
 
-    Tile Wall::DrawRinshan() {
-        if(!CanKan()) {
+    Tile Wall::DrawRinshan(bool kan) {
+        if(kan ? !CanKan() : !CanKita()) {
             return Tile{};
         }
-        const Tile tile = m_tiles[DeadWallStart() + m_rinshanDrawn];
+        // 嶺上牌は4枚。北抜きで足りなくなったら、ツモ山の最後から王牌へ回った牌を、回った順に引く
+        const int  index = m_rinshanDrawn < kMaxKans ? DeadWallStart() + m_rinshanDrawn : DeadWallStart() - 1 - (m_rinshanDrawn - kMaxKans);
+        const Tile tile  = m_tiles[index];
         ++m_rinshanDrawn;
+        m_kans += kan ? 1 : 0;
         --m_liveEnd;    // 王牌を14枚に保つため、ツモ山の最後の1枚が王牌へ回る
         return tile;
     }

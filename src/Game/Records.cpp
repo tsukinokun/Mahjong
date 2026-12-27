@@ -32,6 +32,26 @@ namespace Mahjong::Game {
             {"topPoints", &Records::topPoints},
             {"bestPoints", &Records::bestPoints},
         };
+
+        template <std::size_t N> double Average(const std::array<int, N>& ranks) {
+            int count = 0, sum = 0;
+            for(std::size_t i = 0; i < N; ++i) {
+                count += ranks[i];
+                sum += ranks[i] * static_cast<int>(i + 1);
+            }
+            return count > 0 ? static_cast<double>(sum) / count : 0.0;
+        }
+
+        //! 順位ごとの回数を読む。数が足りないか負なら、変えない
+        template <std::size_t N> void ReadRanks(std::istringstream& text, std::array<int, N>& out) {
+            std::array<int, N> ranks{};
+            for(int& n : ranks) {
+                text >> n;
+            }
+            if(text && std::all_of(ranks.begin(), ranks.end(), [](int n) { return n >= 0; })) {
+                out = ranks;
+            }
+        }
     }    // namespace
 
     const char* YakuHint(Yaku yaku) {
@@ -85,17 +105,23 @@ namespace Mahjong::Game {
 
     void Records::Add(const MatchTally& tally, bool requestMet) {
         ++matches;
-        if(tally.Rank() >= 1 && tally.Rank() <= 4) {
-            ++ranks[tally.Rank() - 1];
+        if(tally.PlayerCount() == 3) {
+            if(tally.Rank() >= 1 && tally.Rank() <= 3) {
+                ++sanmaRanks[tally.Rank() - 1];
+            }
+        } else {
+            if(tally.Rank() >= 1 && tally.Rank() <= 4) {
+                ++ranks[tally.Rank() - 1];
+            }
+            topStreak  = tally.Rank() == 1 ? topStreak + 1 : 0;
+            bestStreak = std::max(bestStreak, topStreak);
+            topPoints  = std::max(topPoints, tally.Points());
         }
-        topStreak  = tally.Rank() == 1 ? topStreak + 1 : 0;
-        bestStreak = std::max(bestStreak, topStreak);
         rounds += tally.Rounds();
         riichis += tally.Riichis();
         dealIns += tally.DealIns();
         safeMatches += tally.DealIns() == 0 ? 1 : 0;
         requests += requestMet ? 1 : 0;
-        topPoints = std::max(topPoints, tally.Points());
         for(const MatchTally::Win& win : tally.Wins()) {
             if(!win.mine) {
                 continue;
@@ -128,14 +154,8 @@ namespace Mahjong::Game {
         return static_cast<int>(std::count_if(yakuWins.begin(), yakuWins.end(), [](int n) { return n > 0; }));
     }
 
-    double Records::AverageRank() const {
-        int count = 0, sum = 0;
-        for(int i = 0; i < 4; ++i) {
-            count += ranks[i];
-            sum += ranks[i] * (i + 1);
-        }
-        return count > 0 ? static_cast<double>(sum) / count : 0.0;
-    }
+    double Records::AverageRank() const { return Average(ranks); }
+    double Records::SanmaAverageRank() const { return Average(sanmaRanks); }
 
     Records Records::Load(const std::string& path) {
         Records       r;
@@ -159,13 +179,9 @@ namespace Mahjong::Game {
             } else if(key == "bestTiles") {
                 r.bestTiles = value;
             } else if(key == "ranks") {
-                std::array<int, 4> ranks{};
-                for(int& n : ranks) {
-                    text >> n;
-                }
-                if(text && std::all_of(ranks.begin(), ranks.end(), [](int n) { return n >= 0; })) {
-                    r.ranks = ranks;
-                }
+                ReadRanks(text, r.ranks);
+            } else if(key == "sanmaRanks") {
+                ReadRanks(text, r.sanmaRanks);
             } else if(int count = 0; text >> count && count >= 0) {
                 for(int i = 0; i < kYakuCount; ++i) {
                     if(key == "Yaku." + std::to_string(i)) {
@@ -188,6 +204,7 @@ namespace Mahjong::Game {
             file << name << "=" << this->*member << "\n";
         }
         file << "ranks=" << ranks[0] << " " << ranks[1] << " " << ranks[2] << " " << ranks[3] << "\n";
+        file << "sanmaRanks=" << sanmaRanks[0] << " " << sanmaRanks[1] << " " << sanmaRanks[2] << "\n";
         file << "bestTiles=" << bestTiles << "\n";
         for(int i = 0; i < kYakuCount; ++i) {
             if(yakuWins[i] > 0) {

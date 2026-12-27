@@ -31,9 +31,13 @@ namespace Mahjong::Scenes {
         UI::SoftButton m_challenge;
         UI::SoftButton m_quit;
         UI::SoftButton m_settingsButton;
+        UI::SoftButton m_players[2];    // 4人・3人
         UI::SettingsPanel  m_settingsPanel;
         Game::UserSettings m_user;
         Tsukino::ECS::Entity m_subtitle{entt::null};
+        //! 人数・長さの表示を、いまの設定に合わせる
+        void RefreshFormat();
+
         Tsukino::ECS::Entity m_logo[2]{entt::null, entt::null};
         float                m_logoTimer = 0.0f;
         int                  m_logoTurn  = 0;

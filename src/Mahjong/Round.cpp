@@ -19,6 +19,7 @@ namespace Mahjong {
             case ActionType::Ankan: return "暗槓";
             case ActionType::Kakan: return "加槓";
             case ActionType::KyuushuKyuuhai: return "九種九牌";
+            case ActionType::Kita: return "北抜き";
             case ActionType::Ron: return "ロン";
             case ActionType::Pon: return "ポン";
             case ActionType::Chi: return "チー";
@@ -134,11 +135,12 @@ namespace Mahjong {
             e.tiles = m_players[seat].hand.concealed;
             Emit(e);
         }
-        DrawFor(m_setup.dealer, false);
+        DrawFor(m_setup.dealer, Draw::Wall);
     }
 
-    void Round::DrawFor(int seat, bool rinshan) {
-        const Tile tile = rinshan ? m_wall.DrawRinshan() : m_wall.Draw();
+    void Round::DrawFor(int seat, Draw from) {
+        const bool rinshan = from != Draw::Wall;
+        const Tile tile    = rinshan ? m_wall.DrawRinshan(from == Draw::Kan) : m_wall.Draw();
         m_players[seat].hand.concealed.push_back(tile);
         m_current     = seat;
         m_drawn       = tile;
@@ -203,9 +205,17 @@ namespace Mahjong {
                     ++counts[t.type];
                 }
             }
+            for(const Tile& t : p.hand.kita) {
+                ++counts[t.type];
+            }
         }
         for(const Tile& t : m_wall.DoraIndicators()) {
             ++counts[t.type];
+        }
+        if(PlayerCount() == 3) {    // 使わない牌は、もう残っていないものとして数える
+            for(TileType t = MakeType(Suit::Man, 2); t <= MakeType(Suit::Man, 8); ++t) {
+                counts[t] = kCopiesPerType;
+            }
         }
         for(auto& c : counts) {
             c = std::min<std::uint8_t>(c, kCopiesPerType);
@@ -276,6 +286,13 @@ namespace Mahjong {
             }
             if(m_rules.abortiveNineTerminals && IsFirstTurn(seat) && YaochuKinds(p.hand) >= 9) {
                 out.push_back(Action{ActionType::KyuushuKyuuhai, seat, {}, {}});
+            }
+            if(PlayerCount() == 3 && m_wall.CanKita()) {
+                // リーチ後は、ツモった北だけ抜ける
+                const Tile north = p.riichi ? (m_drawn.type == Types::North ? m_drawn : Tile{}) : p.hand.FindType(Types::North);
+                if(north.IsValid()) {
+                    out.push_back(Action{ActionType::Kita, seat, north, {}});
+                }
             }
             if(m_wall.CanKan()) {
                 const TileCounts counts = p.hand.ConcealedCounts();
@@ -369,11 +386,11 @@ namespace Mahjong {
         const PlayerState& p    = m_players[seat];
         const Tile&        tile = m_respondTile;
 
-        if(CanWin(seat, tile, false, m_chankanPhase)) {
+        if(CanWin(seat, tile, false, m_asking == Asking::Kakan)) {
             out.push_back(Action{ActionType::Ron, seat, tile, {}});
         }
         const bool lastTile = m_wall.LiveRemaining() == 0;
-        if(!m_chankanPhase && !lastTile && !p.riichi) {
+        if(m_asking == Asking::Discard && !lastTile && !p.riichi) {
             for(auto& pick : PickSameType(p.hand, tile.type, 2)) {
                 out.push_back(Action{ActionType::Pon, seat, tile, pick});
             }
@@ -451,7 +468,20 @@ namespace Mahjong {
                 e.meld = meld;
                 Emit(e);
                 RevealDora();
-                DrawFor(seat, true);
+                DrawFor(seat, Draw::Kan);
+                return;
+            }
+            case ActionType::Kita: {
+                p.hand.Remove(action.tile);
+                p.hand.kita.push_back(action.tile);
+                Event e;
+                e.type = EventType::Kita;
+                e.seat = seat;
+                e.tile = action.tile;
+                Emit(e);
+                m_discarder   = seat;
+                m_respondTile = action.tile;
+                BeginResponses(Asking::Kita);
                 return;
             }
             case ActionType::Kakan: {
@@ -473,7 +503,7 @@ namespace Mahjong {
                 Emit(e);
                 m_discarder   = seat;
                 m_respondTile = action.tile;
-                BeginResponses(true);
+                BeginResponses(Asking::Kakan);
                 return;
             }
             case ActionType::Discard:
@@ -512,15 +542,15 @@ namespace Mahjong {
                 m_afterCall   = false;
                 m_discarder   = seat;
                 m_respondTile = action.tile;
-                BeginResponses(false);
+                BeginResponses(Asking::Discard);
                 return;
             }
             default: return;
         }
     }
 
-    void Round::BeginResponses(bool chankan) {
-        m_chankanPhase = chankan;
+    void Round::BeginResponses(Asking asking) {
+        m_asking = asking;
         m_waitingSeats.clear();
         m_responses.fill(std::nullopt);
         m_phase = Phase::Responses;
@@ -570,7 +600,10 @@ namespace Mahjong {
         }
         m_waitingSeats.clear();
         if(!winners.empty()) {
-            FinishWins(winners, false, m_discarder, m_respondTile, m_chankanPhase);
+            if(m_asking == Asking::Kita) {
+                m_players[m_discarder].hand.kita.pop_back();    // ロンされた北は、和了した人の手に入る
+            }
+            FinishWins(winners, false, m_discarder, m_respondTile, m_asking == Asking::Kakan);
             return;
         }
 
@@ -581,12 +614,15 @@ namespace Mahjong {
             }
         }
 
-        if(m_chankanPhase) {
-            // 加槓が通った
-            m_anyCall = true;
+        if(m_asking != Asking::Discard) {
+            // 加槓・北抜きが通った
+            const bool kan = m_asking == Asking::Kakan;
+            m_anyCall      = true;
             ClearIppatsu();
-            RevealDora();
-            DrawFor(m_discarder, true);
+            if(kan) {
+                RevealDora();
+            }
+            DrawFor(m_discarder, kan ? Draw::Kan : Draw::Kita);
             return;
         }
 
@@ -640,7 +676,7 @@ namespace Mahjong {
 
         if(meld.type == MeldType::Daiminkan) {
             RevealDora();
-            DrawFor(action.seat, true);
+            DrawFor(action.seat, Draw::Kan);
             return;
         }
 
@@ -668,7 +704,7 @@ namespace Mahjong {
             FinishExhaustiveDraw();
             return;
         }
-        DrawFor(Next(m_discarder), false);
+        DrawFor(Next(m_discarder), Draw::Wall);
     }
 
     void Round::AcceptPendingRiichi() {

@@ -134,11 +134,20 @@ namespace Mahjong::Scenes {
         const auto&    r        = m_records;
         char           average[16];
         std::snprintf(average, sizeof(average), "%.2f位", r.AverageRank());
-        const std::pair<const char*, std::string> values[] = {
-            {"打った半荘", std::to_string(r.matches) + "回"},
-            {"平均の順位", r.matches > 0 ? average : "－"},
+        // 三人打ちを打っていれば、見出しに添える
+        std::string sanmaMatches, sanmaAverage;
+        if(r.SanmaMatches() > 0) {
+            char text[32];
+            std::snprintf(text, sizeof(text), "（三人 %.2f位）", r.SanmaAverageRank());
+            sanmaMatches = "（三人 " + std::to_string(r.SanmaMatches()) + "回）";
+            sanmaAverage = text;
+        }
+        const bool                                yonma    = r.matches > r.SanmaMatches();
+        const std::pair<std::string, std::string> values[] = {
+            {"打った半荘" + sanmaMatches, std::to_string(r.matches) + "回"},
+            {"平均の順位" + sanmaAverage, yonma ? average : "－"},
             {"続けて1位", std::to_string(r.bestStreak) + "回"},
-            {"最高の持ち点", r.matches > 0 ? std::to_string(r.topPoints) : "－"},
+            {"最高の持ち点", yonma ? std::to_string(r.topPoints) : "－"},
             {"和了の率", Percent(r.wins, r.rounds)},
             {"放銃の率", Percent(r.dealIns, r.rounds)},
             {"リーチの率", Percent(r.riichis, r.rounds)},

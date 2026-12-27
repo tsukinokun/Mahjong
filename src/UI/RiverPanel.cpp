@@ -6,6 +6,7 @@
 
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
+#include "View/TableLayout.hpp"
 
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/Core/Input/InputSystem.hpp>
@@ -59,7 +60,7 @@ namespace Mahjong::UI {
         idle.swayDeg           = 0.2f;
         Motion::Idle(registry, m_panel.body, idle, 4001);
 
-        static constexpr const char* kRelations[] = {"あなた", "下家", "対面", "上家"};
+        static constexpr const char* kRelations[] = {"あなた", "下家", "対面", "上家"};    // 並びは View::SideOf
         const int                    count        = static_cast<int>(characters.size());
         m_columns.resize(characters.size());
         for(int seat = 0; seat < count; ++seat) {
@@ -73,7 +74,7 @@ namespace Mahjong::UI {
             const bool own = humanSeat >= 0;
             MakeLabel(scene, characters[seat].name, float2(own ? -24.0f : 14.0f, -2), float2(110, 36), 0.5f, head.body, kSort + 5);
             if(own) {
-                MakeLabel(scene, kRelations[(seat - humanSeat + count) % count], float2(66, -2), float2(76, 34), 0.42f, head.body, kSort + 5);
+                MakeLabel(scene, kRelations[View::SideOf((seat - humanSeat + count) % count, count)], float2(66, -2), float2(76, 34), 0.42f, head.body, kSort + 5);
             }
         }
         MakeLabel(scene, "うすい牌はツモ切り　・　横向きはリーチ　・　黄色はいちばん新しい牌", float2(0, 170), float2(900, 28), 0.42f, m_panel.body, kSort + 5);

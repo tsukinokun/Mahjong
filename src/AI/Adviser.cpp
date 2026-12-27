@@ -80,6 +80,12 @@ namespace Mahjong::AI {
             }
         }
         std::vector<DiscardOption> options = EvaluateDiscards(round, seat, legal, true);
+        const int                  best    = BestShanten(options);
+        if(const Action* kita = PickKita(round, seat, legal, best, ShouldFold(round, seat, best, kAdviserAggression))) {
+            advice.kind   = AdviceKind::Kita;
+            advice.action = *kita;
+            return advice;
+        }
         if(options.size() < 2) {
             return std::nullopt;
         }

@@ -30,7 +30,7 @@ namespace Mahjong::UI {
         const hlslpp::float2 kCardSize(206.0f, 104.0f);
         const hlslpp::float2 kPodiumSize(206.0f, 236.0f);
 
-        float CardX(int index) { return -330.0f + 220.0f * static_cast<float>(index); }
+        float CardX(int index, int count) { return 220.0f * (static_cast<float>(index) - static_cast<float>(count - 1) * 0.5f); }
 
         hlslpp::float4 PlusColor() { return Theme::Hex(0x2E9C73); }
         hlslpp::float4 MinusColor() { return Theme::Hex(0xD9475F); }
@@ -100,7 +100,7 @@ namespace Mahjong::UI {
 
         for(int i = 0; i < kMaxPlayers; ++i) {
             Card& card = m_cards[i];
-            card.soft  = MakeSoft(scene, Skin::Panel, hlslpp::float2(CardX(i), 192), kCardSize, Theme::SeatColor(i), body, kSort + 4);
+            card.soft  = MakeSoft(scene, Skin::Panel, hlslpp::float2(CardX(i, kMaxPlayers), 192), kCardSize, Theme::SeatColor(i), body, kSort + 4);
             card.rank  = MakeLabel(scene, "", hlslpp::float2(0, -80), hlslpp::float2(180, 60), 1.0f, card.soft.body, kSort + 7);
             card.name  = MakeLabel(scene, "", hlslpp::float2(0, -26), hlslpp::float2(190, 32), 0.54f, card.soft.body, kSort + 7);
             card.score = MakeLabel(scene, "", hlslpp::float2(0, 4), hlslpp::float2(190, 36), 0.62f, card.soft.body, kSort + 7);
@@ -307,11 +307,11 @@ namespace Mahjong::UI {
         }
     }
 
-    void ResultPanel::SetupCard(int index, int seat, const std::string& name, int before, int after, const std::string& note, float delay) {
+    void ResultPanel::SetupCard(int index, int count, int seat, const std::string& name, int before, int after, const std::string& note, float delay) {
         Card& card = m_cards[index];
         SetSoftSize(*m_scene, card.soft, kCardSize);
         SetSoftColor(*m_scene, card.soft, Theme::SeatColor(seat));
-        SetPosition(*m_scene, card.soft.node, hlslpp::float2(CardX(index), 192.0f));
+        SetPosition(*m_scene, card.soft.node, hlslpp::float2(CardX(index, count), 192.0f));
         SetText(*m_scene, card.rank, "");
         SetText(*m_scene, card.name, name);
         SetPosition(*m_scene, card.name, hlslpp::float2(0, -26));
@@ -426,6 +426,7 @@ namespace Mahjong::UI {
                 if(w.result.dora > 0) rows.emplace_back("ドラ", std::to_string(w.result.dora) + "翻");
                 if(w.result.aka > 0) rows.emplace_back("赤ドラ", std::to_string(w.result.aka) + "翻");
                 if(w.result.ura > 0) rows.emplace_back("裏ドラ", std::to_string(w.result.ura) + "翻");
+                if(w.result.nuki > 0) rows.emplace_back("抜きドラ", std::to_string(w.result.nuki) + "翻");
             }
             const int  n       = std::min(static_cast<int>(rows.size()), kMaxYaku);
             const bool twoCols = n > 6;
@@ -499,7 +500,7 @@ namespace Mahjong::UI {
             t += 0.4f;
         }
 
-        // 4人の点数の増減
+        // 全員の点数の増減
         for(int seat = 0; seat < round.PlayerCount(); ++seat) {
             const int   before = round.Setup().scores[seat];
             const int   after  = before + r.deltas[seat];
@@ -507,7 +508,7 @@ namespace Mahjong::UI {
             if(r.kind == RoundEndKind::ExhaustiveDraw) {
                 note = r.tenpai[seat] ? "  テンパイ" : "  ノーテン";
             }
-            SetupCard(seat, seat, names[seat], before, after, note, t + 0.08f * static_cast<float>(seat));
+            SetupCard(seat, round.PlayerCount(), seat, names[seat], before, after, note, t + 0.08f * static_cast<float>(seat));
         }
         t += 0.6f;
         if(showButton) {
@@ -545,7 +546,7 @@ namespace Mahjong::UI {
             Card&           card = m_cards[slot];
             SetSoftSize(*m_scene, card.soft, kPodiumSize);
             SetSoftColor(*m_scene, card.soft, Theme::SeatColor(s.seat));
-            SetPosition(*m_scene, card.soft.node, hlslpp::float2(CardX(slot), 40.0f + kRaise[rankIndex]));
+            SetPosition(*m_scene, card.soft.node, hlslpp::float2(CardX(slot, count), 40.0f + kRaise[rankIndex]));
             SetText(*m_scene, card.rank, std::to_string(s.rank) + "位");
             SetText(*m_scene, card.name, names[s.seat]);
             SetPosition(*m_scene, card.name, hlslpp::float2(0, -22));
@@ -557,7 +558,7 @@ namespace Mahjong::UI {
             SetText(*m_scene, card.delta, text);
             SetTextColor(*m_scene, card.delta, s.score >= 0.0 ? PlusColor() : MinusColor());
             card.count.Set(0, true);
-            // 4位から順に出す
+            // 下の順位から出す
             const float at = 0.6f + 0.55f * static_cast<float>(count - 1 - rankIndex);
             At(at, [this, slot, points = s.points, first = s.rank == 1]() {
                 Card& c = m_cards[slot];

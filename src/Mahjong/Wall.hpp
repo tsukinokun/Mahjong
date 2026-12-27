@@ -26,13 +26,15 @@ namespace Mahjong {
         int  LiveRemaining() const { return m_liveEnd - m_next; }
         //! ツモ山から1枚引く。残りが無ければ無効な牌
         Tile Draw();
-        //! 嶺上牌を引く（ツモ山の最後が1枚減る）。もう引けなければ無効な牌
-        Tile DrawRinshan();
+        //! カンか北抜きの後の1枚を引く（ツモ山の最後が1枚減る）。もう引けなければ無効な牌
+        Tile DrawRinshan(bool kan = true);
         //! カンの後に新しいドラ表示牌をめくる
         void RevealNextDora();
 
-        int  KanCount() const { return m_rinshanDrawn; }
-        bool CanKan() const { return m_rinshanDrawn < kMaxKans && LiveRemaining() > 0; }
+        int  KanCount() const { return m_kans; }
+        bool CanKan() const { return m_kans < kMaxKans && LiveRemaining() > 0; }
+        //! 北を抜けるか（抜いた後に引く牌があるか）
+        bool CanKita() const { return LiveRemaining() > 0; }
 
         std::vector<Tile> DoraIndicators() const;
         std::vector<Tile> UraIndicators() const;
@@ -48,7 +50,8 @@ namespace Mahjong {
         std::vector<Tile> m_tiles;
         int               m_next          = 0;
         int               m_liveEnd       = 0;    // ツモ山の終わり（この添字は含まない）
-        int               m_rinshanDrawn  = 0;
+        int               m_rinshanDrawn  = 0;    // カンと北抜きの後に引いた枚数
+        int               m_kans          = 0;
         int               m_doraRevealed  = 1;
     };
 }    // namespace Mahjong

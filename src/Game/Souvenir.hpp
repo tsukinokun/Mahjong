@@ -7,6 +7,7 @@
 #pragma once
 #include "Game/Furniture.hpp"
 #include "Mahjong/Action.hpp"
+#include "Mahjong/RuleConfig.hpp"
 
 #include <cstdint>
 #include <functional>
@@ -36,7 +37,7 @@ namespace Mahjong::Game {
             bool              mine  = false;
             bool              tsumo = false;
             bool              open  = false;    // 鳴いているか
-            int               dora  = 0;        // 赤・裏も含む
+            int               dora  = 0;        // 赤・裏・抜いた北も含む
             LimitKind         limit = LimitKind::None;
             std::vector<Yaku> yaku;
             int               points = 0;    // 和了の点（本場・供託は含まない）
@@ -50,6 +51,11 @@ namespace Mahjong::Game {
 
         //! 席ごとの持ち点の差（挑戦状）。途中の順位を数えるために使う
         void SetStart(const std::array<int, 4>& bonus);
+        //! 人数と、始めの持ち点。呼ばなければ四人打ち
+        void SetTable(int playerCount, int startingPoints) { m_players = playerCount, m_startingPoints = startingPoints; }
+        int  PlayerCount() const { return m_players; }
+        //! 始めの持ち点から増えた点（減っていれば負）
+        int  Gain() const { return m_points - m_startingPoints; }
         //! 1局の結果を足す。seat は人の席、riichi はその人がリーチしたか
         void AddRound(const RoundResult& result, int seat, bool riichi = false);
         //! 半荘が終わった。順位のおみやげを足す。points は最後の持ち点
@@ -82,6 +88,8 @@ namespace Mahjong::Game {
         int                   m_rounds  = 0;
         int                   m_riichis = 0;
         int                   m_lowestRank = 0;
+        int                   m_players    = 4;
+        int                   m_startingPoints = RuleConfig{}.startingPoints;
         std::array<int, kMaxPlayers>  m_gains{};    // 席ごとの点の増減の合計（途中の順位を見るため）
         std::array<int, kMaxPlayers>  m_finalRanks{};
         std::array<int, kThemeCount>  m_room{};

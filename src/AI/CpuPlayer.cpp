@@ -201,6 +201,29 @@ namespace Mahjong::AI {
         return aggression < 0.95f;
     }
 
+    const Action* PickKita(const Round& round, int seat, const std::vector<Action>& legal, int bestShanten, bool fold) {
+        const Action* kita = Find(legal, ActionType::Kita);
+        if(kita == nullptr) {
+            return nullptr;
+        }
+        const PlayerState& player = round.Player(seat);
+        if(player.riichi) {
+            return kita;    // 抜かなければ切るだけ
+        }
+        if(fold) {
+            return nullptr;    // 北はロンされることがある。降りている間は、安全な牌として持っておく
+        }
+        const TileCounts counts = player.hand.ConcealedCounts();
+        const int        melds  = player.hand.MeldCount();
+        TileCounts       after  = counts;
+        --after[Types::North];
+        if(Shanten(after, melds) <= bestShanten) {
+            return kita;    // 手は後れない
+        }
+        // 雀頭になりそうな2枚でも、まだ遠い手なら、ドラと引き直しの方がよい
+        return bestShanten >= 2 && counts[Types::North] < 3 && KokushiShanten(counts, melds) > 3 ? kita : nullptr;
+    }
+
     CpuPlayer::CpuPlayer(CpuProfile profile, std::uint64_t seed)
         : m_profile(std::move(profile))
         , m_random(seed) {}
@@ -233,6 +256,9 @@ namespace Mahjong::AI {
 
         // 暗槓・加槓（降りていないとき）
         const bool fold = ShouldFold(round, seat, bestShanten, m_profile.aggression);
+        if(const Action* kita = PickKita(round, seat, legal, bestShanten, fold)) {
+            return *kita;
+        }
         if(!fold) {
             if(const Action* ankan = Find(legal, ActionType::Ankan)) {
                 TileCounts after = counts;

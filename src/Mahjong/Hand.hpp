@@ -40,6 +40,7 @@ namespace Mahjong {
     struct Hand {
         std::vector<Tile> concealed;
         std::vector<Meld> melds;
+        std::vector<Tile> kita;    // 抜いた北（三人打ち）。1枚がドラ1つ。鳴きではないので、門前のまま
 
         //! 門前か（暗槓だけなら門前）
         bool       IsClosed() const;
@@ -51,7 +52,7 @@ namespace Mahjong {
         bool       Remove(const Tile& tile);
         //! その種類の牌を1枚探す（赤でない物を優先）。無ければ無効な牌
         Tile       FindType(TileType type, bool preferRed = false) const;
-        //! 副露を含む全ての牌
+        //! 副露を含む全ての牌（抜いた北は含まない）
         std::vector<Tile> AllTiles() const;
     };
 }    // namespace Mahjong

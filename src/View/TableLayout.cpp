@@ -27,6 +27,8 @@ namespace Mahjong::View {
         constexpr float kNearHandStep   = 66.0f;      // 牌の間隔（すき間で1枚ずつ見分けやすくする）
         constexpr float kNearMeldRight  = 1244.0f;
         constexpr float kNearMeldTile   = 46.0f;
+        constexpr float kNearKitaLeft   = 10.0f;
+        constexpr float kNearKitaTile   = 38.0f;
         constexpr float kNearBottom     = 708.0f;     // 牌の下の端
         constexpr float kFocal          = Eye::Focal;
 
@@ -83,7 +85,7 @@ namespace Mahjong::View {
         : m_playerCount(playerCount) {}
 
     Pose TableLayout::ToWorld(int seat, const hlslpp::float3& local, TileFacing facing) const {
-        const hlslpp::quaternion yaw = hlslpp::quaternion::rotation_y(-kPi * 0.5f * static_cast<float>(seat));
+        const hlslpp::quaternion yaw = hlslpp::quaternion::rotation_y(-kPi * 0.5f * static_cast<float>(SideOf(seat, m_playerCount)));
         Pose                     pose;
         pose.position = Rotate(yaw, local) + hlslpp::float3(0.0f, Dim::TableTop, 0.0f);
         pose.rotation = Compose(yaw, FacingRotation(facing));
@@ -167,6 +169,21 @@ namespace Mahjong::View {
             return NearPose(kNearMeldRight + (leftX + width * 0.5f - MeldRightEdge) * scale, kNearBottom - (z - near) * scale, kNearMeldTile, facing);
         }
         return ToWorld(seat, hlslpp::float3(leftX + width * 0.5f - kMeldShift, FacingHeight(facing), z), facing);
+    }
+
+    Pose TableLayout::KitaPose(int seat, int index) const {
+        if(seat == 0) {
+            const float at    = static_cast<float>(index) + 0.5f;
+            const float scale = kNearKitaTile / Dim::TileWidth;
+            return NearPose(kNearKitaLeft + (kNearKitaTile + 1.0f) * at, kNearBottom - Dim::TileHeight * 0.5f * scale, kNearKitaTile, TileFacing::FaceUp);
+        }
+        // 横向きの牌が入った河にも、隣の席の河にも当たらない所
+        constexpr float kStepX = Dim::TileWidth * RiverScale, kStepZ = Dim::TileHeight * RiverScale;
+        const float     x      = 3.0f * kStepX + 0.033f + kStepX * (static_cast<float>(index % 2) + 0.5f);
+        const float     z      = kRiverZ - kStepZ * (static_cast<float>(index / 2) + 0.5f);
+        Pose            pose   = ToWorld(seat, hlslpp::float3(x, FacingHeight(TileFacing::FaceUp) * kRiverTile, z), TileFacing::FaceUp);
+        pose.scale             = kRiverTile;
+        return pose;
     }
 
     Pose TableLayout::RiichiStickPose(int seat) const {

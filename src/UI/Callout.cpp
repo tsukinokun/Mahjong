@@ -7,6 +7,8 @@
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
 
+#include "View/TableLayout.hpp"
+
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
 namespace Mahjong::UI {
@@ -29,7 +31,7 @@ namespace Mahjong::UI {
         auto& registry = scene.GetRegistry();
         for(int seat = 0; seat < playerCount; ++seat) {
             Slot& slot  = m_slots[seat];
-            slot.bubble = MakeSoft(scene, seat == 1 ? Skin::BubbleRight : Skin::Bubble, kCenter[seat], kBubble, Theme::SeatColor(seat), entt::null, 40);
+            slot.bubble = MakeSoft(scene, seat == 1 ? Skin::BubbleRight : Skin::Bubble, kCenter[View::SideOf(seat, playerCount)], kBubble, Theme::SeatColor(seat), entt::null, 40);
             // 吹き出しのしっぽの分だけ、文字を上へ
             slot.text = MakeLabel(scene, "", hlslpp::float2(4, -14), hlslpp::float2(kBubble.x - 20.0f, 80.0f), 1.35f, slot.bubble.body, 43);
             SetOutline(scene, slot.text, Theme::Milk(), 5.0f);

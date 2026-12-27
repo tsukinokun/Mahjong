@@ -3,7 +3,7 @@
 //! @brief   局の結果と最終順位の画面
 //!
 //! 一度に全部を出さず、順に出していく（和了の人 → 手牌 → ドラ → 役を1つずつ → 符・翻 →
-//! 満貫などの判子 → 点数の数え上げ → 4人の点数の増減 → 次へ）。
+//! 満貫などの判子 → 点数の数え上げ → 全員の点数の増減 → 次へ）。
 //! 画面を押すと演出を飛ばして最後の状態にする。
 //-------------------------------------------------------------
 #pragma once
@@ -105,7 +105,7 @@ namespace Mahjong::UI {
         void Pop(Tsukino::ECS::Entity node, Tsukino::ECS::Entity body, float bump = 0.0f);
         void PlaceTileRow(const std::vector<Tile>& tiles, const std::vector<bool>& sideways, const std::vector<float>& gapsBefore, int glowIndex);
         void PlaceDoraRow(const std::vector<Tile>& dora, const std::vector<Tile>& ura);
-        void SetupCard(int index, int seat, const std::string& name, int before, int after, const std::string& note, float delay);
+        void SetupCard(int index, int count, int seat, const std::string& name, int before, int after, const std::string& note, float delay);
 
         Tsukino::ECS::Scene*   m_scene  = nullptr;
         const View::SoundBank* m_sounds = nullptr;

@@ -9,6 +9,7 @@
 //!       for(int seat : round.PendingSeats()) { round.Submit(選んだ行動); }   // LegalActions(seat) から選ぶ
 //!   }
 //! 打牌の後は、鳴き・ロンができる全員の返事がそろってから優先順位（ロン > ポン・カン > チー）で解決する。
+//! 三人打ちの北抜きは、加槓と同じくロンできる（槍槓の役は付かない）。一発や第一巡は消えるが、門前は崩れない。
 //-------------------------------------------------------------
 #pragma once
 #include "Mahjong/Action.hpp"
@@ -89,8 +90,11 @@ namespace Mahjong {
         int  Next(int seat) const { return (seat + 1) % PlayerCount(); }
         void Emit(Event e) { m_events.push_back(std::move(e)); }
 
-        void DrawFor(int seat, bool rinshan);
-        void BeginResponses(bool chankan);
+        enum class Draw : std::uint8_t { Wall, Kan, Kita };    // 山から、カンの後、北抜きの後
+        enum class Asking : std::uint8_t { Discard, Kakan, Kita };    // 何への返事を待っているか
+
+        void DrawFor(int seat, Draw from);
+        void BeginResponses(Asking asking);
         void ResolveResponses();
         void AfterDiscardPassed();
         void AcceptPendingRiichi();
@@ -128,10 +132,10 @@ namespace Mahjong {
         std::vector<TileType> m_kuikaeForbidden;
         int   m_pendingRiichiSeat = -1;
 
-        // 打牌・加槓への返事
+        // 打牌・加槓・北抜きへの返事
         int                                         m_discarder = -1;
         Tile                                        m_respondTile;
-        bool                                        m_chankanPhase = false;
+        Asking                                      m_asking = Asking::Discard;
         Meld                                        m_pendingKakan;
         std::vector<int>                            m_waitingSeats;
         std::array<std::optional<Action>, kMaxPlayers> m_responses;

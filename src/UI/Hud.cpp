@@ -9,6 +9,8 @@
 
 #include <Tsukino/BuiltIn/ECS/Component/SpriteComponent.hpp>
 #include <Tsukino/BuiltIn/ECS/Component/UIRectComponent.hpp>
+#include "View/TableLayout.hpp"
+
 #include <Tsukino/EngineIntegration/Scene/SceneHelpers.hpp>
 
 #include <algorithm>
@@ -101,7 +103,7 @@ namespace Mahjong::UI {
         //--- 各席の名札 ---
         for(int seat = 0; seat < playerCount; ++seat) {
             SeatTag& t = m_seats[seat];
-            t.tag      = MakeSoft(scene, Skin::Pill, kTagPos[seat], kTagSize, Theme::SeatColor(seat), entt::null, 10);
+            t.tag      = MakeSoft(scene, Skin::Pill, kTagPos[View::SideOf(seat, playerCount)], kTagSize, Theme::SeatColor(seat), entt::null, 10);
             t.wind     = MakeSoft(scene, Skin::Circle, hlslpp::float2(-122, -2), hlslpp::float2(56, 60), Theme::Milk(), t.tag.body, 13);
             t.windText = MakeLabel(scene, "", hlslpp::float2(0, -3), hlslpp::float2(56, 56), 0.62f, t.wind.body, 15);
             t.nameText = MakeLabel(scene, "", hlslpp::float2(-26, -2), hlslpp::float2(118, 40), 0.5f, t.tag.body, 15);
@@ -197,7 +199,7 @@ namespace Mahjong::UI {
         if(wall != m_wall) {
             m_wall = wall;
             SetText(*m_scene, m_wallText, std::to_string(wall));
-            // 四人打ちで最初の残りは 70 枚（三人打ちは少ない。多い方に合わせる）
+            // 最初の残りの枚数
             const float full   = m_playerCount == 4 ? 70.0f : 55.0f;
             auto&       gauge  = registry.GetComponent<SpriteComponent>(m_gauge);
             gauge.fillAmount   = std::clamp(static_cast<float>(wall) / full, 0.0f, 1.0f);

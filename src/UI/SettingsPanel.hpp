@@ -33,7 +33,7 @@ namespace Mahjong::UI {
             hlslpp::float4          color;
         };
 
-        Row  MakeRow(const std::string& label, float y, const std::vector<std::string>& options, const hlslpp::float4& color);
+        Row  MakeRow(const std::string& label, float y, const std::vector<std::string>& options, const hlslpp::float4& color, float optionX = -130.0f, float optionWidth = 0.0f);
         void Select(Row& row, int index, bool animate);
         void RefreshVolume(bool animate);
 
@@ -51,6 +51,7 @@ namespace Mahjong::UI {
         Row                  m_tells;
         Row                  m_assist;
         Row                  m_length;
+        Row                  m_players;
         SoftButton           m_volumeDown;
         SoftButton           m_volumeUp;
         std::array<Soft, kVolumeDots> m_volumeDots{};

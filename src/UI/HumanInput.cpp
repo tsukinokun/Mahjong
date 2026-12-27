@@ -83,6 +83,7 @@ namespace Mahjong::UI {
                 case ActionType::Ankan: return "カン " + ToNotation(a.tiles.front().type);
                 case ActionType::Kakan: return "カン " + ToNotation(a.tile.type);
                 case ActionType::KyuushuKyuuhai: return "九種九牌";
+                case ActionType::Kita: return "北抜き";
                 case ActionType::Pass: return "スキップ";
                 default: return "";
             }
@@ -96,6 +97,7 @@ namespace Mahjong::UI {
                 case ActionType::Ron: return Theme::Ichigo();
                 case ActionType::Riichi: return Theme::Hiyoko();
                 case ActionType::Pass: return Theme::Cream();
+                case ActionType::Kita: return Theme::Sakura();
                 case ActionType::KyuushuKyuuhai: return Theme::Lavender();
                 default: return Theme::Mint();
             }

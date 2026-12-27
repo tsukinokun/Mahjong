@@ -21,6 +21,7 @@ TEST(Settings_RoundTrip) {
     saved.volume    = 1;
     saved.redFives  = false;
     saved.tonpuusen = true;
+    saved.sanma     = true;
     saved.showTells = false;
     saved.assist    = 2;
     saved.cast      = {4, 5, 0, 3};
@@ -28,6 +29,8 @@ TEST(Settings_RoundTrip) {
     const UserSettings loaded = LoadSettings(TempPath());
     CHECK(loaded.speed == 2 && loaded.volume == 1 && !loaded.redFives && loaded.tonpuusen && !loaded.showTells && loaded.openTanyao);
     CHECK(loaded.assist == 2);
+    CHECK(loaded.sanma && loaded.Rules().playerCount == 3 && loaded.Rules().startingPoints == 35000 && loaded.Rules().redFivesPerSuit == 0);
+    CHECK(!UserSettings{}.sanma && UserSettings{}.Rules().playerCount == 4);
     CHECK(loaded.cast == saved.cast);
 }
 

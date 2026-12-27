@@ -10,6 +10,7 @@
 //!   --club  もふもふ荘の部屋から始める / --album  アルバムから始める
 //!   --profile  2秒ごとに、1フレームの時間の内訳をログへ書く
 //!   --play --auto は仲良し度を残さない（残すなら --keep）
+//!   --sanma  保存した設定にかかわらず三人打ちにする（--play / --watch のとき）
 //!   --play / --watch  タイトルを飛ばして対局 / 観戦（--seed=N --speed=N。--play --auto で人の席もおまかせ）
 //-------------------------------------------------------------
 #include "Debug/ClickScript.hpp"
@@ -153,7 +154,9 @@ int main(int argc, char* argv[]) {
         settings.showTells = user.showTells;
         settings.assist    = std::clamp(static_cast<int>(ReadIntArg(argc, argv, "--assist", user.assist)), 0, 2);    // 助言（0 = なし、1 = きいたら、2 = いつも）
         settings.testTells = HasFlag(argc, argv, "--tells");    // 打牌のたびにくせを出す
-        settings.rules     = user.ApplyTo(Mahjong::RuleConfig{});
+        Mahjong::Game::UserSettings format = user;
+        format.sanma       = format.sanma || HasFlag(argc, argv, "--sanma");
+        settings.rules     = format.Rules();
         if(HasFlag(argc, argv, "--tonpuu")) {    // 東風戦（最終順位まで早く確かめるため）
             settings.rules.roundWindCount = 1;
         }

@@ -19,12 +19,15 @@ namespace Mahjong::Game {
 
     float UserSettings::VolumeScale() const { return static_cast<float>(std::clamp(volume, 0, 5)) / 5.0f; }
 
-    RuleConfig UserSettings::ApplyTo(RuleConfig rules) const {
+    RuleConfig UserSettings::Rules() const {
+        RuleConfig rules      = sanma ? RuleConfig::ThreePlayers() : RuleConfig{};
         rules.redFivesPerSuit = redFives ? 1 : 0;
         rules.openTanyao      = openTanyao;
         rules.roundWindCount  = tonpuusen ? 1 : 2;
         return rules;
     }
+
+    std::string UserSettings::FormatName() const { return std::string(sanma ? "三人打ち" : "四人打ち") + (tonpuusen ? " 東風戦" : " 半荘戦"); }
 
     bool IsValidCast(const std::array<int, 4>& cast) {
         const int count = static_cast<int>(Character::AllCharacters().size());
@@ -55,6 +58,7 @@ namespace Mahjong::Game {
             else if(key == "showTells") s.showTells = value != 0;
             else if(key == "assist") s.assist = std::clamp(value, 0, 2);
             else if(key == "tonpuusen") s.tonpuusen = value != 0;
+            else if(key == "sanma") s.sanma = value != 0;
             else if(key == "cast") {
                 std::array<int, 4> cast{-1, -1, -1, -1};
                 std::istringstream values(line.substr(eq + 1));
@@ -79,6 +83,7 @@ namespace Mahjong::Game {
              << "showTells=" << (s.showTells ? 1 : 0) << "\n"
              << "assist=" << s.assist << "\n"
              << "tonpuusen=" << (s.tonpuusen ? 1 : 0) << "\n"
+             << "sanma=" << (s.sanma ? 1 : 0) << "\n"
              << "cast=" << s.cast[0] << " " << s.cast[1] << " " << s.cast[2] << " " << s.cast[3] << "\n";
         return WriteSaveFile(path, file.str());
     }

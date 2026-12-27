@@ -43,6 +43,7 @@ namespace Mahjong::Scenes {
     private:
         static constexpr int kRivals = 3;
         static constexpr int kHearts = 5;
+        static constexpr int kUnused = -2;    // m_rivals の、三人打ちで使わない席
 
         struct Card {
             UI::SoftButton       button;
@@ -74,6 +75,8 @@ namespace Mahjong::Scenes {
         //! 2段目で札を押した（選んでいれば外す）
         void ToggleRival(int index);
         void PickRandomRivals();
+        //! 保存する顔ぶれ。三人打ちで使わない席も、前の子で埋めておく（四人打ちに戻したときのため）
+        std::array<int, 4> CastToSave() const;
         void StartMatch(Tsukino::EngineIntegration::EngineAPI& api);
         void AutoStep(Tsukino::EngineIntegration::EngineAPI& api, float deltaTime);
 
@@ -98,6 +101,7 @@ namespace Mahjong::Scenes {
         View::SoundBank                            m_sounds;
         bool                                       m_rivalStep = false;
         int                                        m_player    = 0;
+        int                                        m_need      = kRivals;    // 相手の人数（三人打ちなら2）
         std::array<int, kRivals>                   m_rivals{-1, -1, -1};    // 舞台の左から。-1 は空き
         int                                        m_greeting = 0;          // あいさつの選び方をずらす
         bool                                       m_autoPlay = false;

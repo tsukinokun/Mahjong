@@ -85,10 +85,11 @@ namespace Mahjong::View {
     void MatchPresenter::SetCharacters(const std::vector<Character::CharacterInfo>& characters, std::uint64_t seed) {
         // 吹き出しの端の位置。右の席だけ右端をそろえ、しっぽも右に付ける
         const hlslpp::float2 kEdges[] = {hlslpp::float2(40, 466), hlslpp::float2(1085, 175), hlslpp::float2(712, 90), hlslpp::float2(215, 235)};
+        const int count = static_cast<int>(characters.size());
         m_dialogue.SetCast(characters, m_humanSeat, seed);
         m_bubbles.resize(characters.size());
         for(int seat = 0; seat < static_cast<int>(characters.size()); ++seat) {
-            m_bubbles[seat].Initialize(*m_scene, kEdges[seat], seat == 1 ? UI::SpeechBubble::Anchor::Right : UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(),
+            m_bubbles[seat].Initialize(*m_scene, kEdges[SideOf(seat, count)], seat == 1 ? UI::SpeechBubble::Anchor::Right : UI::SpeechBubble::Anchor::Left, UI::Theme::Milk(),
                                        entt::null, 34, 1300 + static_cast<std::uint32_t>(seat));
         }
         m_tellKinds.clear();
@@ -103,7 +104,7 @@ namespace Mahjong::View {
             m_mascots.push_back(seat == 0 ? nullptr : std::make_unique<Mascot>());
             if(m_mascots.back()) {
                 m_mascots.back()->Initialize(*m_scene, characters[seat], kSeatScarf[seat]);
-                m_mascots.back()->SitAt(seat);
+                m_mascots.back()->SitAt(SideOf(seat, count));
             }
         }
     }
@@ -138,7 +139,7 @@ namespace Mahjong::View {
             };
             auto look = [&](int target) {
                 if(mascot != nullptr) {
-                    mascot->LookToward(target);
+                    mascot->LookToward(SideOf(target, round.PlayerCount()));
                 }
             };
             const bool self = seat == e.seat;
@@ -164,6 +165,12 @@ namespace Mahjong::View {
                     look(self ? e.fromSeat : e.seat);
                     if(self) {
                         react(Mood::Excited, 1.2f);
+                    }
+                    break;
+                case EventType::Kita:
+                    look(e.seat);
+                    if(self) {
+                        react(Mood::Excited, 0.8f);
                     }
                     break;
                 case EventType::Win: {
@@ -197,7 +204,7 @@ namespace Mahjong::View {
         for(auto& mascot : m_mascots) {
             if(mascot) {
                 mascot->ResetMood();
-                mascot->LookToward(round.Setup().dealer);
+                mascot->LookToward(SideOf(round.Setup().dealer, round.PlayerCount()));
             }
         }
         m_result.Hide();
@@ -250,6 +257,11 @@ namespace Mahjong::View {
                 m_callout.Show(e.seat, name, UI::CalloutKind::Call);
                 return 0.6f;
             }
+            case EventType::Kita:
+                Tsukino::Core::Log::Info("Callout: " + m_names[e.seat] + " 北抜き");
+                m_sounds.Play(Sfx::Call, 0.5f);
+                m_callout.Show(e.seat, "北抜き", UI::CalloutKind::Call);
+                return 0.5f;
             case EventType::Win:
                 Tsukino::Core::Log::Info("Callout: " + m_names[e.seat] + (e.fromSeat >= 0 ? " ロン" : " ツモ"));
                 m_sounds.Play(Sfx::Win, 0.8f);

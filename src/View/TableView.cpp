@@ -90,6 +90,7 @@ namespace Mahjong::View {
             }
             seat.hand.clear();
             seat.melds.clear();
+            seat.kita.clear();
             seat.river.clear();
             seat.drawn = false;
             seat.open  = false;
@@ -362,6 +363,17 @@ namespace Mahjong::View {
                 LayoutHand(e.seat, kCallTime * 0.8f);
                 return kCallTime + 0.1f;
             }
+            case EventType::Kita: {
+                SeatView& s = m_seats[e.seat];
+                RemoveTile(s.hand, e.tile);
+                SortHand(s.hand);
+                s.drawn = false;
+                SetShadow(e.tile, e.seat != 0);
+                Move(e.tile, m_layout.KitaPose(e.seat, static_cast<int>(s.kita.size())), kCallTime, 0.0f, 0.03f);
+                s.kita.push_back(e.tile);
+                LayoutHand(e.seat, kCallTime * 0.8f);
+                return kCallTime;
+            }
             case EventType::DoraRevealed: {
                 auto it = m_wallIndex.find(e.tile.id);
                 if(it != m_wallIndex.end()) {
@@ -376,6 +388,7 @@ namespace Mahjong::View {
                     // ロン牌を河から手の横へ
                     auto& river = m_seats[e.fromSeat].river;
                     river.erase(std::remove_if(river.begin(), river.end(), [&](const RiverTile& r) { return r.tile == e.tile; }), river.end());
+                    RemoveTile(m_seats[e.fromSeat].kita, e.tile);    // 抜いた北へのロン
                     s.hand.push_back(e.tile);
                     s.drawn = true;
                 }

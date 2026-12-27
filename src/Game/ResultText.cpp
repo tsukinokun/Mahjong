@@ -17,6 +17,7 @@ namespace Mahjong::Game {
             if(result.dora > 0) text += " ドラ" + std::to_string(result.dora);
             if(result.aka > 0) text += " 赤" + std::to_string(result.aka);
             if(result.ura > 0) text += " 裏" + std::to_string(result.ura);
+            if(result.nuki > 0) text += " 北" + std::to_string(result.nuki);
         }
         return text;
     }

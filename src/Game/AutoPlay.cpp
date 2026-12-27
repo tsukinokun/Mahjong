@@ -20,13 +20,7 @@
 namespace Mahjong::Game {
     int RunAutoPlay(std::uint64_t seed, int matches, int playerCount) {
         using Tsukino::Core::Log;
-        RuleConfig rules;
-        rules.playerCount = playerCount;
-        if(playerCount == 3) {
-            rules.startingPoints = 35000;
-            rules.returnPoints   = 40000;
-            rules.uma            = {15, 0, -15, 0};
-        }
+        const RuleConfig rules = playerCount == 3 ? RuleConfig::ThreePlayers() : RuleConfig{};
 
         int    failures = 0, totalRounds = 0, totalWins = 0;
         long   decisions = 0;

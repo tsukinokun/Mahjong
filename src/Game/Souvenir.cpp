@@ -139,7 +139,7 @@ namespace Mahjong::Game {
             m_gains[i] += result.deltas[i];
         }
         if(seat >= 0) {
-            const auto above = std::count_if(m_gains.begin(), m_gains.end(), [&](int gain) { return gain > m_gains[seat]; });
+            const auto above = std::count_if(m_gains.begin(), m_gains.begin() + m_players, [&](int gain) { return gain > m_gains[seat]; });
             m_lowestRank     = std::max(m_lowestRank, static_cast<int>(above) + 1);
         }
         m_riichis += riichi ? 1 : 0;
@@ -149,7 +149,7 @@ namespace Mahjong::Game {
             win.tsumo = w.fromSeat < 0;
             win.fromSeat = w.fromSeat;
             win.open  = std::any_of(w.hand.melds.begin(), w.hand.melds.end(), [](const Meld& m) { return m.fromSeat >= 0; });
-            win.dora  = w.result.dora + w.result.aka + w.result.ura;
+            win.dora  = w.result.dora + w.result.aka + w.result.ura + w.result.nuki;
             win.limit = w.result.limit;
             for(const YakuEntry& y : w.result.yaku) {
                 win.yaku.push_back(y.yaku);
@@ -158,7 +158,7 @@ namespace Mahjong::Game {
                 }
             }
             if(win.mine) {
-                win.points = w.result.Total(win.tsumo, w.result.tsumoDealerPayment == 0, kMaxPlayers);
+                win.points = w.result.Total(win.tsumo, w.result.tsumoDealerPayment == 0, m_players);
                 win.tiles  = w.hand.concealed.empty() ? std::string() : TilesOf(w);
                 const Materials gained = SouvenirOf(w.result);
                 for(int i = 0; i < kMaterialCount; ++i) {
@@ -224,7 +224,7 @@ namespace Mahjong::Game {
             {"RoomJapanese", "Shion", "和室の家具を3つ飾る", "たたみって、いいですよねえ", 1, Material::Button, Room(Theme::Japanese), Theme::Japanese},
             {"OpenTwo", "Haru", "鳴いて2回 和了る", "もっともっと鳴いてっ", 3, Material::Nut, Mine([](const Win& w) { return w.open; }, 2)},
             {"RoomSweets", "Haru", "お菓子の家具を3つ飾る", "あまいお部屋で打ちたいなっ", 1, Material::Ribbon, Room(Theme::Sweets), Theme::Sweets},
-            {"Points30", "Tsumugi", "3万点いじょうで終わる", "ほくほくの点棒、見たいな", 2, Material::Ribbon, [](const Tally& t) { return t.Rank() > 0 && t.Points() >= 30000; }},
+            {"Points30", "Tsumugi", "5千点ふやして終わる", "ほくほくの点棒、見たいな", 2, Material::Ribbon, [](const Tally& t) { return t.Rank() > 0 && t.Gain() >= 5000; }},
             {"RoomLibrary", "Tsumugi", "図書室の家具を3つ飾る", "しずかなお部屋、好きなんだ", 1, Material::Button, Room(Theme::Library), Theme::Library},
             {"RoomSea", "Luka", "海辺の家具を3つ飾る", "海の見える部屋が望ましい", 1, Material::Glass, Room(Theme::Sea), Theme::Sea},
             {"RoomSky", "Moko", "星空の家具を3つ飾る", "お星さまの下で、ねたいよぉ", 1, Material::Star, Room(Theme::Sky), Theme::Sky},
@@ -241,7 +241,7 @@ namespace Mahjong::Game {
             {"TwoWins", "Ame", "2回 和了る", "ぴょん、ぴょん、で2回ケロ", 1, Material::Nut, Mine(any, 2)},
             {"OpenTanyao", "Ame", "鳴いて断幺九で和了る", "ちかみちは、まんなかケロ", 3, Material::Ribbon, Mine([](const Win& w) { return w.open && Has(w, {Yaku::Tanyao}); })},
             {"TsumoTwo", "Ame", "ツモで2回 和了る", "自分のジャンプで決めるケロ", 3, Material::Glass, Mine([](const Win& w) { return w.tsumo; }, 2)},
-            {"NotLast", "Togemaru", "3位いじょうになる", "ビ、ビリじゃなければ……", 1, Material::Yarn, [](const Tally& t) { return t.Rank() > 0 && t.Rank() <= 3; }},
+            {"NotLast", "Togemaru", "ビリにならない", "ビ、ビリじゃなければ……", 1, Material::Yarn, [](const Tally& t) { return t.Rank() > 0 && t.Rank() < t.PlayerCount(); }},
             {"RiichiTwo", "Togemaru", "リーチで2回 和了る", "ゆ、勇気を2回くださいっ", 2, Material::Star,
              Mine([](const Win& w) { return Has(w, {Yaku::Riichi, Yaku::DoubleRiichi}); }, 2)},
             {"ClosedTsumo", "Togemaru", "鳴かずにツモで和了る", "だ、だれも困らない和了です", 1, Material::Button, Mine([](const Win& w) { return !w.open && w.tsumo; })},

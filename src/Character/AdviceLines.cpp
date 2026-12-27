@@ -121,6 +121,7 @@ namespace Mahjong::Character {
             case AI::AdviceKind::Win: return advice.action.type == ActionType::Ron ? "ロンであがり" : "ツモであがり";
             case AI::AdviceKind::Call: return CallFact(advice);
             case AI::AdviceKind::Skip: return SkipFact(advice.skip);
+            case AI::AdviceKind::Kita: return "北を抜いて、ドラを1枚ふやす";
             case AI::AdviceKind::Riichi: return "リーチできる（待ち" + left + "）" + risky;
             case AI::AdviceKind::Tenpai:
                 switch(advice.limit) {

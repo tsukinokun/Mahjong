@@ -25,6 +25,7 @@ namespace Mahjong {
         Ankan,             // 暗槓（tiles が4枚）
         Kakan,             // 加槓（tile が足す牌）
         KyuushuKyuuhai,    // 九種九牌で流す
+        Kita,              // 北抜き（三人打ち。tile が抜く北）
         Ron,               // ロン
         Pon,               // ポン（tiles が手から出す2枚）
         Chi,               // チー（tiles が手から出す2枚）
@@ -48,6 +49,7 @@ namespace Mahjong {
         Discard,           // 打牌（seat, tile, tsumogiri, riichi = リーチ宣言牌か）
         RiichiAccepted,    // リーチ成立（供託が出た）
         Call,              // 鳴き・カン（seat, fromSeat, meld）
+        Kita,              // 北抜き（seat, tile）
         DoraRevealed,      // 新ドラ（tile = 表示牌）
         Win,               // 和了（seat, fromSeat = 放銃者 / ツモは -1, tile）
         ExhaustiveDraw,    // 荒牌流局

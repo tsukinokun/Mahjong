@@ -20,6 +20,7 @@ namespace Mahjong::AI {
         Safe,      //!< 危ない相手がいるので、安全な牌を切る
         Call,      //!< 鳴く（ポン・チー）
         Skip,      //!< 鳴かない（理由は skip）
+        Kita,      //!< 北を抜く（三人打ち）
         Count,
     };
 

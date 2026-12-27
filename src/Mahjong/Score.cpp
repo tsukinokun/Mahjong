@@ -155,7 +155,10 @@ namespace Mahjong {
             return best;
         }
 
-        const std::vector<Tile> allTiles = hand.AllTiles();
+        // 抜いた北は1枚で1翻。北がドラなら、その分も重なる
+        const int         nuki     = static_cast<int>(hand.kita.size());
+        std::vector<Tile> allTiles = hand.AllTiles();
+        allTiles.insert(allTiles.end(), hand.kita.begin(), hand.kita.end());
         const int dora = CountDora(allTiles, ctx.doraIndicators, ctx.playerCount);
         const int ura  = (ctx.riichi || ctx.doubleRiichi) ? CountDora(allTiles, ctx.uraIndicators, ctx.playerCount) : 0;
         const int aka  = static_cast<int>(std::count_if(allTiles.begin(), allTiles.end(), [](const Tile& t) { return t.red; }));
@@ -177,7 +180,8 @@ namespace Mahjong {
                     r.dora = dora;
                     r.aka  = aka;
                     r.ura  = ura;
-                    r.han  = yaku.han + dora + aka + ura;
+                    r.nuki = nuki;
+                    r.han  = yaku.han + dora + aka + ura + nuki;
                 } else {
                     r.han = 13 * yaku.yakuman;
                 }

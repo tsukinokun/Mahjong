@@ -26,14 +26,14 @@ namespace {
     };
 
     //! 人の席は、画面に出る牌とボタンだけを乱数で押す
-    void PlayByButtons(std::uint64_t seed) {
-        RuleConfig rules;
+    void PlayByButtons(std::uint64_t seed, int players = 4) {
+        RuleConfig rules     = players == 3 ? RuleConfig::ThreePlayers() : RuleConfig{};
         rules.roundWindCount = 1;
         InstantPresenter            presenter;
         const auto                  styles = AI::DefaultProfiles();
         Game::MatchDriver           driver(rules, seed, 0, {styles[0], styles[1], styles[2], styles[3]}, presenter);
         Tsukino::Core::Math::Random random(seed);
-        int refused = 0, stuck = 0, passes = 0, calls = 0, riichis = 0, updates = 0;
+        int refused = 0, stuck = 0, passes = 0, calls = 0, riichis = 0, kitas = 0, updates = 0;
         while(!driver.IsFinished() && ++updates < 200000) {
             driver.Update(1.0f);
             if(driver.IsWaitingForConfirm()) {
@@ -58,6 +58,7 @@ namespace {
                 action = choices.discards[random.NextInt(0, static_cast<int>(choices.discards.size()) - 1)];
             }
             passes += action.type == ActionType::Pass ? 1 : 0;
+            kitas += action.type == ActionType::Kita ? 1 : 0;
             calls += action.type == ActionType::Pon || action.type == ActionType::Chi ? 1 : 0;
             if(!driver.SubmitHuman(action)) {
                 ++refused;
@@ -75,7 +76,8 @@ namespace {
         for(const Standing& s : driver.GetMatch().Standings()) {
             sum += s.points;
         }
-        CHECK(sum == 100000);
+        CHECK(sum == players * rules.startingPoints);
+        CHECK((kitas > 0) == (players == 3));
         std::printf("    seed %d: %d passes, %d calls, %d riichi\n", static_cast<int>(seed), passes, calls, riichis);
     }
 }    // namespace
@@ -85,6 +87,8 @@ TEST(HumanPlay_ButtonsAlwaysWork1) { PlayByButtons(1); }
 TEST(HumanPlay_ButtonsAlwaysWork2) { PlayByButtons(2); }
 TEST(HumanPlay_ButtonsAlwaysWork3) { PlayByButtons(3); }
 TEST(HumanPlay_ButtonsAlwaysWork4) { PlayByButtons(4); }
+TEST(HumanPlay_ThreePlayers1) { PlayByButtons(1, 3); }
+TEST(HumanPlay_ThreePlayers2) { PlayByButtons(2, 3); }
 
 TEST(HumanChoices_ManyCallsKeepSkip) {
     // 赤の有無で、チー5通り・ポン・ロンなどが一度に並ぶ手。スキップは必ず最後に残る

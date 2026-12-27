@@ -28,6 +28,7 @@ namespace Mahjong {
         int                    han     = 0;      // ドラを含む翻
         int                    fu      = 0;
         int                    dora = 0, aka = 0, ura = 0;
+        int                    nuki = 0;         // 抜いた北の枚数（1枚で1翻）
         int                    basePoints = 0;   // 基本点（符 * 2^(翻+2)、満貫以上は上限の値）
         LimitKind              limit      = LimitKind::None;
 
