@@ -53,6 +53,7 @@ namespace Mahjong::Game {
             else if(key == "redFives") s.redFives = value != 0;
             else if(key == "openTanyao") s.openTanyao = value != 0;
             else if(key == "showTells") s.showTells = value != 0;
+            else if(key == "assist") s.assist = std::clamp(value, 0, 2);
             else if(key == "tonpuusen") s.tonpuusen = value != 0;
             else if(key == "cast") {
                 std::array<int, 4> cast{-1, -1, -1, -1};
@@ -81,6 +82,7 @@ namespace Mahjong::Game {
              << "redFives=" << (s.redFives ? 1 : 0) << "\n"
              << "openTanyao=" << (s.openTanyao ? 1 : 0) << "\n"
              << "showTells=" << (s.showTells ? 1 : 0) << "\n"
+             << "assist=" << s.assist << "\n"
              << "tonpuusen=" << (s.tonpuusen ? 1 : 0) << "\n"
              << "cast=" << s.cast[0] << " " << s.cast[1] << " " << s.cast[2] << " " << s.cast[3] << "\n";
         return static_cast<bool>(file);

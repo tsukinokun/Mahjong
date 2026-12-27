@@ -40,6 +40,9 @@ namespace Mahjong::View {
         float PresentRoundEnd(const Match& match, const Round& round) override;
         void  PresentMatchEnd(const Match& match) override;
 
+        //! 手前の子が助言を話す（空なら消す）。次の助言か、ほかのセリフまで出しておく
+        void Advise(const std::string& text);
+
         TableView&       Table() { return m_table; }
         UI::ResultPanel& Result() { return m_result; }
         const SoundBank& Sounds() const { return m_sounds; }

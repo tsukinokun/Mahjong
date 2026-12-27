@@ -92,6 +92,9 @@ namespace Mahjong::Scenes {
         }
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
         m_input.SetAutoPlay(m_settings.autoHuman);
+        if(m_settings.humanSeat >= 0) {
+            m_input.SetAssist(m_settings.assist, seated.at(m_settings.humanSeat).id, [this](const std::string& text) { m_presenter.Advise(text); });
+        }
         m_rivers.Initialize(m_scene, seated, m_settings.humanSeat, &m_presenter.Sounds());
         Tsukino::Core::Log::Info("GameScene: initialized (seed " + std::to_string(m_settings.seed) + ", human " +
                                  std::to_string(m_settings.humanSeat) + ")");

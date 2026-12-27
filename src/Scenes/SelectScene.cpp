@@ -438,6 +438,7 @@ namespace Mahjong::Scenes {
         settings.rules     = m_user.ApplyTo(RuleConfig{});
         settings.cast      = m_user.cast;
         settings.showTells = m_user.showTells;
+        settings.assist    = m_user.assist;
         settings.autoHuman = m_autoPlay;
         settings.keepBond  = !m_autoPlay;
         api.ChangeScene(std::make_unique<GameScene>(settings));

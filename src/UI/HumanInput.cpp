@@ -4,6 +4,7 @@
 //-------------------------------------------------------------
 #include "UI/HumanInput.hpp"
 
+#include "Character/AdviceLines.hpp"
 #include "Mahjong/Shanten.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
@@ -36,6 +37,9 @@ namespace Mahjong::UI {
 
         // 手番の札（手牌の上）
         const hlslpp::float2 kNotePos(470.0f, 580.0f);
+
+        // そうだんのボタン（自分のキャラの顔の上。押すと同じ所に吹き出しが出る）
+        const hlslpp::float2 kAskPos(104.0f, 474.0f);
 
         // 待ちの表示（自分の河の右。左の端をそろえる）
         constexpr float kWaitLeft   = 756.0f;
@@ -148,6 +152,18 @@ namespace Mahjong::UI {
         Motion::Idle(registry, m_note.body, Motion::Bouncy(), 1200);
         Motion::Hide(registry, m_note.body);
 
+        m_askButton = MakeSoftButton(scene, Skin::Pill, "そうだん", kAskPos, hlslpp::float2(142, 50), Theme::Mint(), entt::null, 20, 0.5f);
+        Motion::IdleStyle askIdle = Motion::Bouncy();
+        askIdle.tiltDeg           = -2.0f;
+        Motion::Idle(registry, m_askButton.soft.body, askIdle, 1210);
+        SetVisible(scene, m_askButton.soft.node, false);
+        m_adviceMark = MakeSoft(scene, Skin::Paw, hlslpp::float2(0, 0), hlslpp::float2(38, 40), Theme::Sakura(), entt::null, 4);
+        Motion::IdleStyle markIdle = Motion::Bouncy();
+        markIdle.floatPx           = 5.0f;
+        markIdle.swayDeg           = 8.0f;
+        Motion::Idle(registry, m_adviceMark.body, markIdle, 1211);
+        SetVisible(scene, m_adviceMark.node, false);
+
         m_waitPanel = MakeSoft(scene, Skin::Panel, hlslpp::float2(200, kWaitY), hlslpp::float2(200, kWaitHeight), Theme::Milk(), entt::null, 6);
         m_waitTitle = MakeLabel(scene, "待ち", hlslpp::float2(0, 0), hlslpp::float2(110, 28), 0.42f, m_waitPanel.body, 9);
         for(int i = 0; i < kMaxWaits; ++i) {
@@ -182,6 +198,46 @@ namespace Mahjong::UI {
     }
 
     void HumanInput::HideNote() { Motion::PopOut(m_scene->GetRegistry(), m_note.body); }
+
+    //-------------------------------------------------------------
+    // 助言（そうだん）
+    //-------------------------------------------------------------
+    void HumanInput::SetAssist(int mode, const std::string& characterId, std::function<void(const std::string&)> say) {
+        m_assist    = mode;
+        m_adviserId = characterId;
+        m_say       = std::move(say);
+    }
+
+    void HumanInput::ShowAdvice(const Game::MatchDriver& driver) {
+        const Round* round = driver.GetMatch().CurrentRoundPtr();
+        if(round == nullptr || !m_advice) {
+            return;
+        }
+        SetVisible(*m_scene, m_askButton.soft.node, false);
+        const std::string text = Character::AdviceText(m_adviserId, *m_advice, m_adviceTurn++);
+        m_adviceShown          = true;
+        m_say(text);
+        const bool win = m_advice->kind == AI::AdviceKind::Win;
+        Tsukino::Core::Log::Info("UI: advice " + (win ? std::string("tsumo") : ToNotation(m_advice->action.tile)) + " / " + Character::AdviceFact(*m_advice));
+        for(int i = 0; i < static_cast<int>(m_buttonActions.size()); ++i) {    // 押すとよいボタンも弾ませる
+            if(m_buttonActions[i].type == m_advice->action.type) {
+                Motion::Bump(m_scene->GetRegistry(), m_buttons[i].soft.body, 0.2f);
+            }
+        }
+        if(!win) {
+            Motion::PopIn(m_scene->GetRegistry(), m_adviceMark.body);
+        }
+    }
+
+    void HumanInput::ClearAdvice() {
+        SetVisible(*m_scene, m_askButton.soft.node, false);
+        SetVisible(*m_scene, m_adviceMark.node, false);
+        if(m_adviceShown) {
+            m_say("");
+        }
+        m_adviceShown = false;
+        m_advice.reset();
+    }
 
     //-------------------------------------------------------------
     // ボタン
@@ -319,9 +375,22 @@ namespace Mahjong::UI {
             ShowNote(hasRon ? "ロンできるよ！" : "鳴けるよ", hasRon ? Theme::Ichigo() : Theme::Mint(), hlslpp::float2(1150, noteY), 0.0f);
         }
         RefreshDimming(driver, table);
+
+        // 助言できる場面なら、「そうだん」を出す（いつも出す設定なら、すぐ話す）
+        const Round* current = driver.GetMatch().CurrentRoundPtr();
+        if(m_selfTurn && m_assist > 0 && m_say && current != nullptr) {
+            m_advice = AI::AdviseSelfTurn(*current, driver.HumanSeat(), legal);
+            if(m_advice && m_assist == 2) {
+                ShowAdvice(driver);
+            } else if(m_advice) {
+                SetVisible(*m_scene, m_askButton.soft.node, true);
+                Motion::PopIn(m_scene->GetRegistry(), m_askButton.soft.body);
+            }
+        }
     }
 
     void HumanInput::Deactivate(View::TableView& table, int pressedButton) {
+        ClearAdvice();
         auto& registry = m_scene->GetRegistry();
         m_active       = false;
         m_selfTurn     = false;
@@ -366,7 +435,8 @@ namespace Mahjong::UI {
         auto&       registry = m_scene->GetRegistry();
         const auto& camera   = registry.GetComponent<CameraComponent>(m_camera);
 
-        int hover = -1;
+        int hover   = -1;
+        int advised = -1;
         for(int i = 0; i < kMaxPickers; ++i) {
             const Tsukino::ECS::Entity picker = m_pickers[i];
             const bool selectable = i < static_cast<int>(hand.size()) && IsSelectable(hand[i]);
@@ -398,7 +468,12 @@ namespace Mahjong::UI {
             }
 
             // 打つとテンパイになる牌に星（リーチできる牌はひよこ色）
-            const bool tenpai = std::find(m_tenpaiDiscards.begin(), m_tenpaiDiscards.end(), hand[i].id) != m_tenpaiDiscards.end();
+            const bool isAdvised = m_adviceShown && m_advice->kind != AI::AdviceKind::Win && hand[i].id == m_advice->action.tile.id;
+            if(isAdvised) {
+                advised = i;
+                SetPosition(*m_scene, m_adviceMark.node, top - hlslpp::float2(0.0f, 30.0f));
+            }
+            const bool tenpai = !isAdvised && std::find(m_tenpaiDiscards.begin(), m_tenpaiDiscards.end(), hand[i].id) != m_tenpaiDiscards.end();
             SetVisible(*m_scene, m_marks[i].node, tenpai);
             if(tenpai) {
                 SetPosition(*m_scene, m_marks[i].node, top - hlslpp::float2(0.0f, 20.0f));
@@ -408,7 +483,8 @@ namespace Mahjong::UI {
         if(hover < 0 && m_autoHover >= 0) {
             hover = m_autoHover;    // おまかせで選ぶ牌
         }
-        table.SetHover(seat, hover);
+        SetVisible(*m_scene, m_adviceMark.node, advised >= 0);
+        table.SetHover(seat, hover >= 0 ? hover : advised);    // カーソルが牌に無ければ、すすめる牌を持ち上げておく
         m_lastHover = hover;
     }
 
@@ -606,6 +682,12 @@ namespace Mahjong::UI {
             }
         }
 
+        if(m_advice && !m_adviceShown && Clicked(*m_scene, m_askButton.soft.body)) {
+            if(m_sounds != nullptr) {
+                m_sounds->Play(View::Sfx::Button, 0.6f);
+            }
+            ShowAdvice(driver);
+        }
         if(AutoStep(driver, table)) {
             return;
         }

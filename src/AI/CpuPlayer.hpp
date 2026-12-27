@@ -45,8 +45,6 @@ namespace Mahjong::AI {
         Action DecideSelfTurn(const Round& round, int seat, const std::vector<Action>& legal);
         Action DecideResponse(const Round& round, int seat, const std::vector<Action>& legal);
 
-        //! 押すか降りるか。true なら降りる
-        bool ShouldFold(const Round& round, int seat, int shanten) const;
         //! 鳴いた後の手に役が見込めるか
         bool CallHasYakuPath(const Round& round, int seat, const Action& call) const;
 
@@ -56,4 +54,23 @@ namespace Mahjong::AI {
 
     //! その牌をリーチ者たちへ切る危険度（0 = 現物 … 大きいほど危ない）。リーチ者がいなければ 0
     int DangerOf(const Round& round, int seat, TileType type);
+
+    //-------------------------------------------------------------
+    // 打牌の評価（CPU と、人への助言 Adviser で同じものを使う）。見えている牌だけで決める
+    //-------------------------------------------------------------
+    struct DiscardOption {
+        Action action;
+        int    shanten = 99;    // 切った後の向聴数
+        int    ukeire  = 0;     // 有効牌の残り枚数（向聴数が最小のものだけ数える。テンパイなら待ちの枚数）
+        int    value   = 0;     // 手に残したい度合い
+        int    danger  = 0;     // DangerOf の値
+    };
+    //! legal の打牌をすべて調べる
+    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal);
+    //! 一番進んだ形の向聴数（空なら 99）
+    int BestShanten(const std::vector<DiscardOption>& options);
+    //! 切る牌を選ぶ（空なら nullptr）。fold なら一番安全な牌
+    const DiscardOption* PickDiscard(const std::vector<DiscardOption>& options, bool fold);
+    //! 押すか降りるか。true なら降りる（aggression は CpuProfile と同じ 0〜1）
+    bool ShouldFold(const Round& round, int seat, int shanten, float aggression);
 }    // namespace Mahjong::AI

@@ -9,15 +9,19 @@
 //! - ボタンは右下に丸いおもちのボタンで、右から順に弾んで出る（和了は大きく、きらきら付き）
 //! - 打つとテンパイになる牌の上に星（リーチできる牌はひよこ色）
 //! - テンパイ中は左下に「待ち」の牌と残り枚数。カーソルを乗せた牌を切ったときの待ちも見せる
+//! - 自分の番に「そうだん」を押すと、自分のキャラがおすすめの牌を持ち上げ（肉球の印）、理由を話す
 //! - 自分の番になると「あなたの番」、鳴けるときは「鳴けるよ」などの小さな札
 //-------------------------------------------------------------
 #pragma once
+#include "AI/Adviser.hpp"
 #include "Game/MatchDriver.hpp"
 #include "UI/Widgets.hpp"
 #include "View/SoundBank.hpp"
 #include "View/TableView.hpp"
 
 #include <array>
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +33,9 @@ namespace Mahjong::UI {
         void Update(Game::MatchDriver& driver, View::TableView& table);
         //! おまかせ（人の席を CPU の判断で、ボタンや牌を押したように進める。確かめる用）
         void SetAutoPlay(bool on) { m_autoPlay = on; }
+
+        //! 助言の出し方。mode は UserSettings::assist と同じ。say は吹き出しに出す（空の文字なら消す）
+        void SetAssist(int mode, const std::string& characterId, std::function<void(const std::string&)> say);
 
         //! 相手の捨て牌に、鳴くか・ロンするかを選ぶ場面か
         bool IsChoosingCall() const { return m_active && !m_selfTurn && !m_buttonActions.empty(); }
@@ -82,6 +89,20 @@ namespace Mahjong::UI {
         int                                           m_autoFrames = 0;
         Action                                        m_autoAction{};
         int                                           m_autoHover  = -1;
+
+        //! 助言を出す／片づける
+        void ShowAdvice(const Game::MatchDriver& driver);
+        void ClearAdvice();
+
+        // 助言（そうだん）
+        int                                     m_assist = 0;
+        std::string                             m_adviserId;
+        std::function<void(const std::string&)> m_say;
+        SoftButton                              m_askButton;
+        Soft                                    m_adviceMark;    // すすめる牌の上の肉球
+        std::optional<AI::Advice>               m_advice;
+        bool                                    m_adviceShown = false;
+        int                                     m_adviceTurn  = 0;
 
         //! おまかせの1フレーム分。行動を出したら true
         bool AutoStep(Game::MatchDriver& driver, View::TableView& table);

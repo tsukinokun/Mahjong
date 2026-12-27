@@ -63,6 +63,18 @@ namespace Mahjong::View {
 
     void MatchPresenter::Say(const std::vector<Character::Speech>& speeches) { m_speeches.insert(m_speeches.end(), speeches.begin(), speeches.end()); }
 
+    void MatchPresenter::Advise(const std::string& text) {
+        if(m_humanSeat < 0 || m_humanSeat >= static_cast<int>(m_bubbles.size())) {
+            return;
+        }
+        std::erase_if(m_speeches, [this](const Character::Speech& s) { return s.seat == m_humanSeat; });
+        if(text.empty()) {
+            m_bubbles[m_humanSeat].Hide();
+        } else {
+            m_bubbles[m_humanSeat].Show(text, 0.0f);
+        }
+    }
+
     void MatchPresenter::ClearSpeeches() {
         m_speeches.clear();
         for(auto& bubble : m_bubbles) {

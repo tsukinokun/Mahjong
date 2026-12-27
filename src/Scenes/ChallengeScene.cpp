@@ -280,6 +280,7 @@ namespace Mahjong::Scenes {
         settings.cast      = CastFor(challenge, m_partner);
         settings.speed     = m_user.SpeedScale();
         settings.showTells = m_user.showTells;
+        settings.assist    = m_user.assist;
         settings.rules     = challenge.Rules();
         settings.challenge = challenge.id;
         Tsukino::Core::Log::Info("Challenge: start " + challenge.id);

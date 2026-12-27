@@ -151,6 +151,7 @@ int main(int argc, char* argv[]) {
         settings.keepBond  = !settings.autoHuman || HasFlag(argc, argv, "--keep");
         settings.cast      = user.cast;
         settings.showTells = user.showTells;
+        settings.assist    = std::clamp(static_cast<int>(ReadIntArg(argc, argv, "--assist", user.assist)), 0, 2);    // 助言（0 = なし、1 = きいたら、2 = いつも）
         settings.testTells = HasFlag(argc, argv, "--tells");    // 打牌のたびにくせを出す
         settings.rules     = user.ApplyTo(Mahjong::RuleConfig{});
         if(HasFlag(argc, argv, "--tonpuu")) {    // 東風戦（最終順位まで早く確かめるため）

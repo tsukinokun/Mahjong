@@ -27,6 +27,7 @@ namespace Mahjong::Scenes {
         bool          autoHuman = false;   // 人の席をおまかせで進める（確かめる用）
         bool          keepBond  = true;    // 終局で仲良し度とおみやげを増やして保存する（人が打つときだけ）
         bool          showTells = true;    // くせ（読みのヒント）を見せる。観戦では出さない
+        int           assist    = 1;       // 助言（そうだん）。UserSettings::assist と同じ
         bool          testTells = false;   // 打牌のたびにくせを出す（確かめる用）
         std::array<int, 4> cast = {3, 0, 1, 2};    // 席の順のキャラ（Character::AllCharacters() の番号）
         std::string   challenge;           // 挑戦状の id（ふつうの対局は空）

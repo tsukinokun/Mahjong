@@ -120,6 +120,80 @@ namespace Mahjong::AI {
         return danger;
     }
 
+    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal) {
+        const PlayerState&         player    = round.Player(seat);
+        const TileCounts           counts    = player.hand.ConcealedCounts();
+        const int                  meldCount = player.hand.MeldCount();
+        std::vector<DiscardOption> options;
+        for(const Action& a : legal) {
+            if(a.type != ActionType::Discard) {
+                continue;
+            }
+            TileCounts c = counts;
+            --c[a.tile.type];
+            DiscardOption option;
+            option.action  = a;
+            option.shanten = Shanten(c, meldCount);
+            option.value   = TileValue(round, seat, a.tile, counts);
+            option.danger  = DangerOf(round, seat, a.tile.type);
+            options.push_back(option);
+        }
+        // 有効牌は、向聴数が最小のものだけ数える
+        const int        best    = BestShanten(options);
+        const TileCounts visible = round.VisibleCounts(seat);
+        for(DiscardOption& option : options) {
+            if(option.shanten == best) {
+                TileCounts c = counts;
+                --c[option.action.tile.type];
+                option.ukeire = CalcUkeire(c, meldCount, visible).count;
+            }
+        }
+        return options;
+    }
+
+    int BestShanten(const std::vector<DiscardOption>& options) {
+        int best = 99;
+        for(const DiscardOption& option : options) {
+            best = std::min(best, option.shanten);
+        }
+        return best;
+    }
+
+    const DiscardOption* PickDiscard(const std::vector<DiscardOption>& options, bool fold) {
+        const DiscardOption* chosen = nullptr;
+        if(fold) {
+            // 一番安全な牌。同じなら手を崩さない方
+            for(const DiscardOption& o : options) {
+                if(chosen == nullptr || o.danger < chosen->danger ||
+                   (o.danger == chosen->danger && (o.shanten < chosen->shanten || (o.shanten == chosen->shanten && o.value < chosen->value)))) {
+                    chosen = &o;
+                }
+            }
+            return chosen;
+        }
+        // 押すときも、同じ程度の手なら危ない牌は避ける（脅威がいなければ危険度は 0）
+        auto score = [](const DiscardOption& o) { return -o.shanten * 100000 + o.ukeire * 100 - o.value - o.danger * 3; };
+        for(const DiscardOption& o : options) {
+            if(chosen == nullptr || score(o) > score(*chosen)) {
+                chosen = &o;
+            }
+        }
+        return chosen;
+    }
+
+    bool ShouldFold(const Round& round, int seat, int shanten, float aggression) {
+        if(round.Player(seat).riichi || Threats(round, seat).empty()) {
+            return false;
+        }
+        if(shanten <= 0) {
+            return aggression < 0.15f;
+        }
+        if(shanten == 1) {
+            return aggression < 0.6f;
+        }
+        return aggression < 0.95f;
+    }
+
     CpuPlayer::CpuPlayer(CpuProfile profile, std::uint64_t seed)
         : m_profile(std::move(profile))
         , m_random(seed) {}
@@ -135,19 +209,6 @@ namespace Mahjong::AI {
         return selfTurn ? DecideSelfTurn(round, seat, legal) : DecideResponse(round, seat, legal);
     }
 
-    bool CpuPlayer::ShouldFold(const Round& round, int seat, int shanten) const {
-        if(round.Player(seat).riichi || Threats(round, seat).empty()) {
-            return false;
-        }
-        if(shanten <= 0) {
-            return m_profile.aggression < 0.15f;
-        }
-        if(shanten == 1) {
-            return m_profile.aggression < 0.6f;
-        }
-        return m_profile.aggression < 0.95f;
-    }
-
     Action CpuPlayer::DecideSelfTurn(const Round& round, int seat, const std::vector<Action>& legal) {
         const PlayerState& player    = round.Player(seat);
         const TileCounts   counts    = player.hand.ConcealedCounts();
@@ -160,41 +221,11 @@ namespace Mahjong::AI {
             }
         }
 
-        // 打牌候補ごとに向聴数を出し、最小のものだけ有効牌を数える
-        struct Candidate {
-            const Action* action = nullptr;
-            int           shanten = 99;
-            int           ukeire  = 0;
-            int           value   = 0;
-            int           danger  = 0;
-        };
-        std::vector<Candidate> candidates;
-        int                    bestShanten = 99;
-        for(const Action& a : legal) {
-            if(a.type != ActionType::Discard) {
-                continue;
-            }
-            TileCounts c = counts;
-            --c[a.tile.type];
-            Candidate cand;
-            cand.action  = &a;
-            cand.shanten = Shanten(c, meldCount);
-            cand.value   = TileValue(round, seat, a.tile, counts);
-            cand.danger  = DangerOf(round, seat, a.tile.type);
-            bestShanten  = std::min(bestShanten, cand.shanten);
-            candidates.push_back(cand);
-        }
-        const TileCounts visible = round.VisibleCounts(seat);
-        for(Candidate& cand : candidates) {
-            if(cand.shanten == bestShanten) {
-                TileCounts c = counts;
-                --c[cand.action->tile.type];
-                cand.ukeire = CalcUkeire(c, meldCount, visible).count;
-            }
-        }
+        const std::vector<DiscardOption> options     = EvaluateDiscards(round, seat, legal);
+        const int                        bestShanten = BestShanten(options);
 
         // 暗槓・加槓（降りていないとき）
-        const bool fold = ShouldFold(round, seat, bestShanten);
+        const bool fold = ShouldFold(round, seat, bestShanten, m_profile.aggression);
         if(!fold) {
             if(const Action* ankan = Find(legal, ActionType::Ankan)) {
                 TileCounts after = counts;
@@ -208,27 +239,7 @@ namespace Mahjong::AI {
             }
         }
 
-        const Candidate* chosen = nullptr;
-        if(fold) {
-            // 一番安全な牌。同じなら手を崩さない方
-            for(const Candidate& cand : candidates) {
-                if(chosen == nullptr || cand.danger < chosen->danger ||
-                   (cand.danger == chosen->danger && (cand.shanten < chosen->shanten || (cand.shanten == chosen->shanten && cand.value < chosen->value)))) {
-                    chosen = &cand;
-                }
-            }
-        } else {
-            auto score = [&](const Candidate& c) {
-                // 押すときも、同じ程度の手なら危ない牌は避ける
-                const int dangerPenalty = Threats(round, seat).empty() ? 0 : c.danger * 3;
-                return -c.shanten * 100000 + c.ukeire * 100 - c.value - dangerPenalty;
-            };
-            for(const Candidate& cand : candidates) {
-                if(chosen == nullptr || score(cand) > score(*chosen)) {
-                    chosen = &cand;
-                }
-            }
-        }
+        const DiscardOption* chosen = PickDiscard(options, fold);
         if(chosen == nullptr) {
             return legal.front();
         }
@@ -236,12 +247,12 @@ namespace Mahjong::AI {
         // リーチ: 選んだ牌でリーチでき、待ちが残っていれば
         if(!fold && chosen->shanten == 0 && chosen->ukeire > 0 && m_random.NextFloat() < m_profile.riichiTendency) {
             for(const Action& a : legal) {
-                if(a.type == ActionType::Riichi && a.tile == chosen->action->tile) {
+                if(a.type == ActionType::Riichi && a.tile == chosen->action.tile) {
                     return a;
                 }
             }
         }
-        return *chosen->action;
+        return chosen->action;
     }
 
     bool CpuPlayer::CallHasYakuPath(const Round& round, int seat, const Action& call) const {
@@ -312,7 +323,7 @@ namespace Mahjong::AI {
         const TileCounts   counts    = player.hand.ConcealedCounts();
         const int          meldCount = player.hand.MeldCount();
         const int          current   = Shanten(counts, meldCount);
-        if(ShouldFold(round, seat, current)) {
+        if(ShouldFold(round, seat, current, m_profile.aggression)) {
             return passAction;
         }
 

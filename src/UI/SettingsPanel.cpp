@@ -20,8 +20,8 @@ namespace Mahjong::UI {
         const hlslpp::float2 kPanelSize(780.0f, 600.0f);
         constexpr float      kLabelX   = -270.0f;
         constexpr float      kOptionX0 = -130.0f;    // 最初の選択肢の左端
-        constexpr float      kRowTop   = -182.0f;
-        constexpr float      kRowStep  = 60.0f;
+        constexpr float      kRowTop   = -189.0f;
+        constexpr float      kRowStep  = 53.0f;
     }    // namespace
 
     SettingsPanel::Row SettingsPanel::MakeRow(const std::string& label, float y, const std::vector<std::string>& options, const hlslpp::float4& color) {
@@ -31,7 +31,7 @@ namespace Mahjong::UI {
         float x = kOptionX0;
         for(std::size_t i = 0; i < options.size(); ++i) {
             const float width = options[i].size() > 9 ? 150.0f : 126.0f;    // UTF-8 で 4 文字以上は少し広く
-            SoftButton  b     = MakeSoftButton(*m_scene, Skin::Pill, options[i], hlslpp::float2(x + width * 0.5f, y), hlslpp::float2(width, 50), Theme::Milk(),
+            SoftButton  b     = MakeSoftButton(*m_scene, Skin::Pill, options[i], hlslpp::float2(x + width * 0.5f, y), hlslpp::float2(width, 48), Theme::Milk(),
                                                m_panel.body, kSort + 4, 0.52f);
             row.options.push_back(b);
             x += width + 12.0f;
@@ -83,6 +83,8 @@ namespace Mahjong::UI {
         y += kRowStep;
         m_tells = MakeRow("くせ", y, {"見せる", "見せない"}, Theme::Sakura());
         y += kRowStep;
+        m_assist = MakeRow("アシスト", y, {"なし", "きいたら", "いつも"}, Theme::Mint());
+        y += kRowStep;
         m_length = MakeRow("対局", y, {"半荘戦", "東風戦"}, Theme::Lavender());
 
         m_close = MakeSoftButton(scene, Skin::Pill, "とじる", hlslpp::float2(0, 248), hlslpp::float2(200, 62), Theme::Mint(), m_panel.body, kSort + 6, 0.72f);
@@ -125,6 +127,7 @@ namespace Mahjong::UI {
         Select(m_red, m_settings.redFives ? 0 : 1, false);
         Select(m_tanyao, m_settings.openTanyao ? 0 : 1, false);
         Select(m_tells, m_settings.showTells ? 0 : 1, false);
+        Select(m_assist, m_settings.assist, false);
         Select(m_length, m_settings.tonpuusen ? 1 : 0, false);
         RefreshVolume(false);
         SetVisible(*m_scene, m_root, true);
@@ -161,6 +164,7 @@ namespace Mahjong::UI {
         if(rowClick(m_red)) m_settings.redFives = m_red.selected == 0;
         if(rowClick(m_tanyao)) m_settings.openTanyao = m_tanyao.selected == 0;
         if(rowClick(m_tells)) m_settings.showTells = m_tells.selected == 0;
+        if(rowClick(m_assist)) m_settings.assist = m_assist.selected;
         if(rowClick(m_length)) m_settings.tonpuusen = m_length.selected == 1;
         const bool down = Clicked(*m_scene, m_volumeDown.soft.body);
         const bool up   = Clicked(*m_scene, m_volumeUp.soft.body);

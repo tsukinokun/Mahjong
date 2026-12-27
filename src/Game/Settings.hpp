@@ -16,6 +16,7 @@ namespace Mahjong::Game {
         bool redFives    = true;    //!< 赤ドラ
         bool openTanyao  = true;    //!< 喰いタン
         bool showTells   = true;    //!< くせ（読みのヒント）を見せる
+        int  assist      = 1;       //!< アシスト（そうだん）。0 = なし、1 = きいたら、2 = いつも
         bool tonpuusen   = false;   //!< 東風戦（false なら半荘戦）
 
         std::array<int, 4> cast = {3, 0, 1, 2};    //!< 顔ぶれ（Character::AllCharacters() の番号。先頭が自分のキャラ、続いて相手3人）
