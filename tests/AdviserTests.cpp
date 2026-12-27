@@ -11,6 +11,8 @@
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
 
+#include <cstdio>
+
 using namespace Mahjong;
 using namespace TestHelpers;
 
@@ -46,7 +48,7 @@ TEST(Adviser_Riichi) {
     const auto  advice = AI::AdviseSelfTurn(round, 0, round.LegalActions(0));
     CHECK(advice.has_value());
     CHECK(advice && advice->kind == AI::AdviceKind::Riichi && advice->action.type == ActionType::Riichi);
-    CHECK(advice && advice->action.tile.type == Types::South && advice->shanten == 0 && advice->left == 8 && !advice->furiten);
+    CHECK(advice && advice->action.tile.type == Types::South && advice->shanten == 0 && advice->left == 8 && advice->limit != AI::WaitLimit::Furiten);
 }
 
 TEST(Adviser_Win) {
@@ -74,7 +76,7 @@ TEST(Adviser_FuritenIsNotRiichi) {
     }
     CHECK(round.CurrentSeat() == 0 && round.DrawnTile().type == ParseTiles("5s").front().type);
     const auto advice = AI::AdviseSelfTurn(round, 0, round.LegalActions(0));
-    CHECK(advice && advice->kind == AI::AdviceKind::Tenpai && advice->furiten);
+    CHECK(advice && advice->kind == AI::AdviceKind::Tenpai && advice->limit == AI::WaitLimit::Furiten);
 }
 
 TEST(Adviser_SafeAgainstRiichi) {
@@ -165,6 +167,120 @@ TEST(Adviser_DoesNotPeek) {
     CHECK(x && y && x->kind == y->kind && x->left == y->left && x->action.tile.type == y->action.tile.type);
 }
 
+namespace {
+    //! 席0 が first を切った直後の局。席1 は hand1
+    Round AfterDiscard(const std::string& hand1, const std::string& first) {
+        Round round(RuleConfig{}, MakeSetup(StackWall({"", hand1, "", ""}, first)));
+        round.Start();
+        round.Submit(Action{ActionType::Discard, 0, round.DrawnTile(), {}});
+        return round;
+    }
+
+    std::optional<AI::Advice> AskResponse(const Round& round) { return AI::AdviseResponse(round, 1, round.LegalActions(1)); }
+
+    //! 席1 に最初の鳴き（type）をさせる
+    void Call(Round& round, ActionType type) {
+        const auto legal = round.LegalActions(1);
+        if(const Action* a = FindAction(legal, type)) {
+            const Action call = *a;
+            round.Submit(call);
+            PassAll(round);
+        }
+    }
+}    // namespace
+
+TEST(Adviser_Ron) {
+    const auto advice = AskResponse(AfterDiscard("123m456p789s555z1s", "1s"));
+    CHECK(advice && advice->kind == AI::AdviceKind::Win && advice->action.type == ActionType::Ron);
+}
+
+TEST(Adviser_CallsYakuhai) {
+    const auto advice = AskResponse(AfterDiscard("55z123m45p79s99p18p", "5z"));
+    CHECK(advice && advice->kind == AI::AdviceKind::Call && advice->action.type == ActionType::Pon && advice->yakuhai);
+}
+
+TEST(Adviser_SkipReasons) {
+    const auto noYaku = AskResponse(AfterDiscard("1199m1199p1199s2z", "1m"));    // 七対子の1向聴。ポンしても進まない
+    CHECK(noYaku && noYaku->kind == AI::AdviceKind::Skip && noYaku->action.type == ActionType::Pass);
+    const auto lost = AskResponse(AfterDiscard("12m456p789s1155z9p", "3m"));    // チーすると進むが、役が無くなる
+    CHECK(lost && lost->kind == AI::AdviceKind::Skip && lost->skip == AI::SkipReason::NoYaku);
+    const auto keep = AskResponse(AfterDiscard("34m6m88m24p68p24s68s", "2m"));    // 断幺九は見えるが、まだ遠い
+    CHECK(keep && keep->kind == AI::AdviceKind::Skip && keep->skip == AI::SkipReason::KeepClosed);
+}
+
+TEST(WaitCheck_Limits) {
+    {    // 門前で役なし（両面だが雀頭が役牌で平和にならない）: ツモかリーチ
+        const Round round = Start("123m456p789s45s55z", "2z");
+        const Tile  drawn = round.DrawnTile();
+        const auto  after = AI::CheckWaits(round, 0, &drawn);
+        CHECK(after.types.size() == 2 && after.limit == AI::WaitLimit::TsumoOnly && after.left[0] + after.left[1] == 8);
+    }
+    {    // 平和: どちらもロンできる
+        const Round round = Start("123m456p789s45s55m", "2z");
+        const Tile  drawn = round.DrawnTile();
+        CHECK(AI::CheckWaits(round, 0, &drawn).limit == AI::WaitLimit::None);
+        CHECK(AI::CheckWaits(round, 0, nullptr).types.empty());    // 14枚のままでは数えない
+    }
+    {    // 片方だけ断幺九
+        const Round round = Start("222m456p678s23s55m", "2z");
+        const Tile  drawn = round.DrawnTile();
+        const auto  check = AI::CheckWaits(round, 0, &drawn);
+        CHECK(check.types.size() == 2 && check.limit == AI::WaitLimit::Part && !check.yaku[0] && check.yaku[1]);
+    }
+    {    // 1m を鳴いて役が無くなったテンパイ: あがれない
+        Round round = AfterDiscard("12m456p789s1155p9m", "3m");
+        Call(round, ActionType::Chi);
+        CHECK(round.CurrentSeat() == 1);
+        const Tile nine  = round.Player(1).hand.FindType(ParseTiles("9m").front().type);
+        const auto check = AI::CheckWaits(round, 1, &nine);
+        CHECK(check.types.size() == 2 && check.limit == AI::WaitLimit::NoWin && !check.yaku[0] && !check.yaku[1]);
+    }
+}
+
+TEST(WaitCheck_MatchesLegalRon) {
+    // 「ロンできる」と出した待ちが切られたら、必ずロンが選べる。できないと出したら、選べない（河底だけは別）
+    int checked = 0;
+    for(int m = 0; m < 3; ++m) {
+        Match                      match(RuleConfig{}, 321 + m);
+        std::vector<AI::CpuPlayer> cpus;
+        for(int seat = 0; seat < 4; ++seat) {
+            cpus.emplace_back(AI::CpuProfile{"CPU", 0.9f, 0.9f, 0.4f}, 80 + seat);
+        }
+        while(!match.IsFinished() && match.RoundsPlayed() < 30) {
+            match.StartNextRound();
+            Round& round = match.CurrentRound();
+            int    guard = 0;
+            while(!round.IsFinished() && ++guard < 5000) {
+                for(const Event& e : round.TakeEvents()) {
+                    if(e.type != EventType::Discard || round.IsFinished() || round.GetWall().LiveRemaining() == 0) {
+                        continue;
+                    }
+                    for(int seat = 0; seat < 4; ++seat) {
+                        if(seat == e.seat || round.CurrentSeat() != e.seat) {
+                            continue;    // もう次の人へ進んでいる
+                        }
+                        const auto check = AI::CheckWaits(round, seat, nullptr);
+                        const auto it    = std::find(check.types.begin(), check.types.end(), e.tile.type);
+                        if(it == check.types.end()) {
+                            continue;
+                        }
+                        const bool can   = check.yaku[it - check.types.begin()] && check.limit != AI::WaitLimit::Furiten;
+                        const auto legal = round.LegalActions(seat);
+                        CHECK((FindAction(legal, ActionType::Ron) != nullptr) == can);
+                        ++checked;
+                    }
+                }
+                for(int seat : round.PendingSeats()) {
+                    round.Submit(cpus[seat].Decide(round, seat, round.LegalActions(seat)));
+                }
+            }
+            match.FinishRound();
+        }
+    }
+    std::printf("    %d waits checked\n", checked);
+    CHECK(checked > 5);
+}
+
 TEST(Adviser_AlwaysLegalThroughMatch) {
     Match                      match(RuleConfig{}, 77);
     std::vector<AI::CpuPlayer> cpus;
@@ -180,9 +296,11 @@ TEST(Adviser_AlwaysLegalThroughMatch) {
             round.TakeEvents();
             for(int seat : round.PendingSeats()) {
                 const auto legal = round.LegalActions(seat);
-                if(const auto advice = AI::AdviseSelfTurn(round, seat, legal)) {
+                const bool self  = round.CurrentSeat() == seat;
+                if(const auto advice = self ? AI::AdviseSelfTurn(round, seat, legal) : AI::AdviseResponse(round, seat, legal)) {
                     ++kinds[static_cast<int>(advice->kind)];
-                    CHECK(advice->kind != AI::AdviceKind::Tenpai || advice->danger < AI::kRiskyDanger || !advice->furiten);
+                    CHECK(advice->kind != AI::AdviceKind::Tenpai || advice->danger < AI::kRiskyDanger ||
+                          (advice->limit != AI::WaitLimit::Furiten && advice->limit != AI::WaitLimit::NoWin));
                     CHECK(std::any_of(legal.begin(), legal.end(), [&](const Action& a) { return a.SameAs(advice->action); }));
                 }
                 round.Submit(cpus[seat].Decide(round, seat, legal));

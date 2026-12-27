@@ -45,9 +45,6 @@ namespace Mahjong::AI {
         Action DecideSelfTurn(const Round& round, int seat, const std::vector<Action>& legal);
         Action DecideResponse(const Round& round, int seat, const std::vector<Action>& legal);
 
-        //! 鳴いた後の手に役が見込めるか
-        bool CallHasYakuPath(const Round& round, int seat, const Action& call) const;
-
         CpuProfile                  m_profile;
         Tsukino::Core::Math::Random m_random;
     };
@@ -74,6 +71,15 @@ namespace Mahjong::AI {
     int BestShanten(const std::vector<DiscardOption>& options);
     //! 切る牌を選ぶ（空なら nullptr）。fold なら一番安全な牌
     const DiscardOption* PickDiscard(const std::vector<DiscardOption>& options, bool fold);
+    //! 鳴き（ポン・チー）の評価
+    struct CallOption {
+        Action action;
+        int    shanten  = 99;       // 鳴いて1枚切った後の向聴数
+        bool   yakuPath = false;    // 役（役牌・断幺九・染め手）が見込めるか
+        bool   yakuhai  = false;    // 役牌のポンか
+    };
+    std::vector<CallOption> EvaluateCalls(const Round& round, int seat, const std::vector<Action>& legal);
+
     //! 押すか降りるか。true なら降りる（aggression は CpuProfile と同じ 0〜1）
     bool ShouldFold(const Round& round, int seat, int shanten, float aggression);
 }    // namespace Mahjong::AI

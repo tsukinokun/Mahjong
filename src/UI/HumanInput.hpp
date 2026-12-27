@@ -8,8 +8,9 @@
 //! 手助けの表示:
 //! - ボタンは右下に丸いおもちのボタンで、右から順に弾んで出る（和了は大きく、きらきら付き）
 //! - 打つとテンパイになる牌の上に星（リーチできる牌はひよこ色）
-//! - テンパイ中は左下に「待ち」の牌と残り枚数。カーソルを乗せた牌を切ったときの待ちも見せる
+//! - テンパイ中は「待ち」の牌と残り枚数。フリテンや役なしで和了できないときも知らせる。カーソルを乗せた牌を切ったときの待ちも見せる
 //! - 自分の番に「そうだん」を押すと、自分のキャラがおすすめの牌を持ち上げ（肉球の印）、理由を話す
+//! - 鳴きやロンを選ぶときの「そうだん」は、押すとよいボタンに肉球を付ける
 //! - リーチした相手がいれば、「そうだん」で手牌にも印が付く（ハート = 当たらない、！ = あぶないかも）
 //! - 自分の番になると「あなたの番」、鳴けるときは「鳴けるよ」などの小さな札
 //-------------------------------------------------------------
@@ -48,10 +49,10 @@ namespace Mahjong::UI {
 
         //! 待ちの表示の中身（同じなら作り直さない）
         struct WaitView {
-            std::vector<TileType> types;
-            std::vector<int>      left;
-            bool                  preview = false;    // カーソルを乗せた牌を切ったときの待ち
-            bool operator==(const WaitView& o) const { return types == o.types && left == o.left && preview == o.preview; }
+            AI::WaitCheck waits;
+            bool          preview   = false;    // カーソルを乗せた牌を切ったときの待ち
+            bool          canRiichi = false;    // 役が無くても、リーチすればロンできる
+            bool operator==(const WaitView&) const = default;
         };
 
         void Activate(Game::MatchDriver& driver, View::TableView& table);
@@ -102,6 +103,8 @@ namespace Mahjong::UI {
         std::function<void(const std::string&)> m_say;
         SoftButton                              m_askButton;
         Soft                                    m_adviceMark;    // すすめる牌の上の肉球
+        Soft                                    m_buttonMark;    // すすめるボタンのかどの肉球
+        std::array<hlslpp::float2, kMaxButtons> m_buttonCorner{};    // ボタンの左上のかど
         std::array<Soft, kMaxPickers>           m_safeMarks{};     // 当たらない牌のハート
         std::array<Soft, kMaxPickers>           m_riskyMarks{};    // あぶないかもしれない牌の「！」
         Soft                                    m_legend;          // 印の説明の札

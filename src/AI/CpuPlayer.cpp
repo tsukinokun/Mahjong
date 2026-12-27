@@ -262,7 +262,7 @@ namespace Mahjong::AI {
         return chosen->action;
     }
 
-    bool CpuPlayer::CallHasYakuPath(const Round& round, int seat, const Action& call) const {
+    bool CallHasYakuPath(const Round& round, int seat, const Action& call) {
         const PlayerState& player = round.Player(seat);
         const RuleConfig&  rules  = round.Rules();
 
@@ -322,6 +322,28 @@ namespace Mahjong::AI {
         return false;
     }
 
+    std::vector<CallOption> EvaluateCalls(const Round& round, int seat, const std::vector<Action>& legal) {
+        const PlayerState&      player = round.Player(seat);
+        const TileCounts        counts = player.hand.ConcealedCounts();
+        std::vector<CallOption> options;
+        for(const Action& a : legal) {
+            if(a.type != ActionType::Pon && a.type != ActionType::Chi) {
+                continue;    // 大明槓は手が進まないことが多いので考えない
+            }
+            TileCounts after = counts;
+            for(const Tile& t : a.tiles) {
+                --after[t.type];
+            }
+            CallOption option;
+            option.action   = a;
+            option.shanten  = BestShantenAfterDiscard(after, player.hand.MeldCount() + 1, a.tile.type);
+            option.yakuPath = CallHasYakuPath(round, seat, a);
+            option.yakuhai  = a.type == ActionType::Pon && IsYakuhaiFor(round, seat, a.tile.type);
+            options.push_back(option);
+        }
+        return options;
+    }
+
     Action CpuPlayer::DecideResponse(const Round& round, int seat, const std::vector<Action>& legal) {
         const Action* pass = Find(legal, ActionType::Pass);
         const Action  passAction = pass ? *pass : legal.front();
@@ -334,28 +356,20 @@ namespace Mahjong::AI {
             return passAction;
         }
 
-        const Action* best      = nullptr;
-        int           bestAfter = current;
-        for(const Action& a : legal) {
-            if(a.type != ActionType::Pon && a.type != ActionType::Chi) {
-                continue;    // 大明槓は手が進まないことが多いのでしない
-            }
-            TileCounts after = counts;
-            for(const Tile& t : a.tiles) {
-                --after[t.type];
-            }
-            const int s = BestShantenAfterDiscard(after, meldCount + 1, a.tile.type);
-            if(s < bestAfter && CallHasYakuPath(round, seat, a)) {
-                best      = &a;
-                bestAfter = s;
+        const std::vector<CallOption> options   = EvaluateCalls(round, seat, legal);
+        const CallOption*             best      = nullptr;
+        int                           bestAfter = current;
+        for(const CallOption& option : options) {
+            if(option.shanten < bestAfter && option.yakuPath) {
+                best      = &option;
+                bestAfter = option.shanten;
             }
         }
         if(best == nullptr) {
             return passAction;
         }
         // 役牌のポンはほぼ鳴く。それ以外は個性で
-        const bool yakuhaiPon = best->type == ActionType::Pon && IsYakuhaiFor(round, seat, best->tile.type);
-        const float chance    = yakuhaiPon ? std::max(0.8f, m_profile.callTendency) : m_profile.callTendency;
-        return m_random.NextFloat() < chance ? *best : passAction;
+        const float chance = best->yakuhai ? std::max(0.8f, m_profile.callTendency) : m_profile.callTendency;
+        return m_random.NextFloat() < chance ? best->action : passAction;
     }
 }    // namespace Mahjong::AI
