@@ -745,7 +745,9 @@ namespace Mahjong::UI {
 
     void HumanInput::Submit(Game::MatchDriver& driver, View::TableView& table, const Action& action, int pressedButton) {
         Deactivate(table, pressedButton);
-        driver.SubmitHuman(action);
+        if(!driver.SubmitHuman(action)) {
+            Tsukino::Core::Log::Warn(std::string("UI: the round refused ") + ActionName(action.type));    // ボタンが出直すだけに見えるので、必ず残す
+        }
     }
 
     void HumanInput::Update(Game::MatchDriver& driver, View::TableView& table) {

@@ -259,3 +259,15 @@ namespace {
 TEST(Match_RandomPlayersFourPlayer) { PlayMatches(4, 25000, 8); }
 
 TEST(Match_RandomPlayersThreePlayer) { PlayMatches(3, 35000, 3); }
+
+TEST(Round_PassWithoutTile) {
+    // 画面の「スキップ」は、牌を入れずに見送りを送る。1回で受け付けて、次の人へ進む
+    Round round(RuleConfig{}, MakeSetup(StackWall({"", "55z123m45p79s99p18p", "", ""}, "5z")));
+    round.Start();
+    CHECK(round.Submit(Action{ActionType::Discard, 0, round.DrawnTile(), {}}));
+    CHECK(FindAction(round.LegalActions(1), ActionType::Pon) != nullptr);
+    CHECK(!round.Submit(Action{ActionType::Pass, 2, {}, {}}));    // 選ぶ番でない人の見送りは断る
+    CHECK(round.Submit(Action{ActionType::Pass, 1, {}, {}}));
+    CHECK(round.LegalActions(1).empty() || FindAction(round.LegalActions(1), ActionType::Discard) != nullptr);
+    CHECK(round.CurrentSeat() == 1 && round.Player(1).hand.MeldCount() == 0);
+}

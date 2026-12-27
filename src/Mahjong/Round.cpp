@@ -28,6 +28,10 @@ namespace Mahjong {
     }
 
     bool Action::SameAs(const Action& other) const {
+        // 見送りは1通りしかないので、どの牌への見送りかは比べない（画面のボタンは牌を持たない）
+        if(type == ActionType::Pass && other.type == ActionType::Pass) {
+            return seat == other.seat;
+        }
         if(type != other.type || seat != other.seat || tile.id != other.tile.id || tiles.size() != other.tiles.size()) {
             return false;
         }
