@@ -4,8 +4,9 @@
 //-------------------------------------------------------------
 #include "Game/Records.hpp"
 
+#include "Game/SaveFile.hpp"
+
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <utility>
@@ -182,34 +183,23 @@ namespace Mahjong::Game {
     }
 
     bool Records::Save(const std::string& path) const {
-        namespace fs = std::filesystem;
-        std::error_code error;
-        fs::create_directories(fs::path(path).parent_path(), error);
-        const std::string temporary = path + ".tmp";
-        {
-            std::ofstream file(temporary, std::ios::trunc);
-            for(const auto& [name, member] : kNumbers) {
-                file << name << "=" << this->*member << "\n";
-            }
-            file << "ranks=" << ranks[0] << " " << ranks[1] << " " << ranks[2] << " " << ranks[3] << "\n";
-            file << "bestTiles=" << bestTiles << "\n";
-            for(int i = 0; i < kYakuCount; ++i) {
-                if(yakuWins[i] > 0) {
-                    file << "Yaku." << i << "=" << yakuWins[i] << "\n";
-                }
-            }
-            for(const std::string& id : claimed) {
-                file << "Claimed=" << id << "\n";
-            }
-            for(const std::string& id : cleared) {
-                file << "Cleared=" << id << "\n";
-            }
-            file.flush();
-            if(!file) {
-                return false;
+        std::ostringstream file;
+        for(const auto& [name, member] : kNumbers) {
+            file << name << "=" << this->*member << "\n";
+        }
+        file << "ranks=" << ranks[0] << " " << ranks[1] << " " << ranks[2] << " " << ranks[3] << "\n";
+        file << "bestTiles=" << bestTiles << "\n";
+        for(int i = 0; i < kYakuCount; ++i) {
+            if(yakuWins[i] > 0) {
+                file << "Yaku." << i << "=" << yakuWins[i] << "\n";
             }
         }
-        fs::rename(temporary, path, error);
-        return !error;
+        for(const std::string& id : claimed) {
+            file << "Claimed=" << id << "\n";
+        }
+        for(const std::string& id : cleared) {
+            file << "Cleared=" << id << "\n";
+        }
+        return WriteSaveFile(path, file.str());
     }
 }    // namespace Mahjong::Game

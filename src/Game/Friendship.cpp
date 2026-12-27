@@ -4,8 +4,9 @@
 //-------------------------------------------------------------
 #include "Game/Friendship.hpp"
 
+#include "Game/SaveFile.hpp"
+
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -76,21 +77,10 @@ namespace Mahjong::Game {
     }
 
     bool FriendshipBook::Save(const std::string& path) const {
-        namespace fs = std::filesystem;
-        std::error_code error;
-        fs::create_directories(fs::path(path).parent_path(), error);
-        const std::string temporary = path + ".tmp";
-        {
-            std::ofstream file(temporary, std::ios::trunc);
-            for(const auto& [id, bond] : m_bonds) {
-                file << id << "=" << bond.points << " " << bond.read << "\n";
-            }
-            file.flush();
-            if(!file) {
-                return false;
-            }
+        std::ostringstream file;
+        for(const auto& [id, bond] : m_bonds) {
+            file << id << "=" << bond.points << " " << bond.read << "\n";
         }
-        fs::rename(temporary, path, error);
-        return !error;
+        return WriteSaveFile(path, file.str());
     }
 }    // namespace Mahjong::Game

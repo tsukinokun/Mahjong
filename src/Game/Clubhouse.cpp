@@ -4,8 +4,9 @@
 //-------------------------------------------------------------
 #include "Game/Clubhouse.hpp"
 
+#include "Game/SaveFile.hpp"
+
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -226,43 +227,32 @@ namespace Mahjong::Game {
     }
 
     bool Clubhouse::Save(const std::string& path) const {
-        namespace fs = std::filesystem;
-        std::error_code error;
-        fs::create_directories(fs::path(path).parent_path(), error);
-        const std::string temporary = path + ".tmp";
-        {
-            std::ofstream file(temporary, std::ios::trunc);
-            for(int i = 0; i < kMaterialCount; ++i) {
-                file << "Material." << MaterialId(static_cast<Material>(i)) << "=" << m_materials[i] << "\n";
-            }
-            file << "Request=" << m_request << "\n";
-            for(const std::string& name : m_keepsakes) {
-                file << "Keepsake=" << name << "\n";
-            }
-            for(const std::string& id : m_owned) {
-                file << "Own=" << id << "\n";
-            }
-            for(int i = 0; i < kSpotCount; ++i) {
-                if(!m_spots[i].empty()) {
-                    file << "Spot." << SpotId(static_cast<Spot>(i)) << "=" << m_spots[i] << "\n";
-                }
-            }
-            for(int slot = 0; slot < kLayoutCount; ++slot) {
-                for(int i = 0; i < kSpotCount; ++i) {
-                    if(!m_layouts[slot][i].empty()) {
-                        file << "Layout." << slot << "." << SpotId(static_cast<Spot>(i)) << "=" << m_layouts[slot][i] << "\n";
-                    }
-                }
-            }
-            for(const Theme theme : m_finishedThemes) {
-                file << "Theme=" << ThemeId(theme) << "\n";
-            }
-            file.flush();
-            if(!file) {
-                return false;
+        std::ostringstream file;
+        for(int i = 0; i < kMaterialCount; ++i) {
+            file << "Material." << MaterialId(static_cast<Material>(i)) << "=" << m_materials[i] << "\n";
+        }
+        file << "Request=" << m_request << "\n";
+        for(const std::string& name : m_keepsakes) {
+            file << "Keepsake=" << name << "\n";
+        }
+        for(const std::string& id : m_owned) {
+            file << "Own=" << id << "\n";
+        }
+        for(int i = 0; i < kSpotCount; ++i) {
+            if(!m_spots[i].empty()) {
+                file << "Spot." << SpotId(static_cast<Spot>(i)) << "=" << m_spots[i] << "\n";
             }
         }
-        fs::rename(temporary, path, error);
-        return !error;
+        for(int slot = 0; slot < kLayoutCount; ++slot) {
+            for(int i = 0; i < kSpotCount; ++i) {
+                if(!m_layouts[slot][i].empty()) {
+                    file << "Layout." << slot << "." << SpotId(static_cast<Spot>(i)) << "=" << m_layouts[slot][i] << "\n";
+                }
+            }
+        }
+        for(const Theme theme : m_finishedThemes) {
+            file << "Theme=" << ThemeId(theme) << "\n";
+        }
+        return WriteSaveFile(path, file.str());
     }
 }    // namespace Mahjong::Game

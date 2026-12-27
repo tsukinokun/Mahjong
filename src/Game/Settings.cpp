@@ -5,9 +5,9 @@
 #include "Game/Settings.hpp"
 
 #include "Character/Characters.hpp"
+#include "Game/SaveFile.hpp"
 
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -70,12 +70,7 @@ namespace Mahjong::Game {
     }
 
     bool SaveSettings(const UserSettings& s, const std::string& path) {
-        std::error_code error;
-        std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-        std::ofstream file(path, std::ios::trunc);
-        if(!file) {
-            return false;
-        }
+        std::ostringstream file;
         file << "speed=" << s.speed << "\n"
              << "volume=" << s.volume << "\n"
              << "calmMotion=" << (s.calmMotion ? 1 : 0) << "\n"
@@ -85,6 +80,6 @@ namespace Mahjong::Game {
              << "assist=" << s.assist << "\n"
              << "tonpuusen=" << (s.tonpuusen ? 1 : 0) << "\n"
              << "cast=" << s.cast[0] << " " << s.cast[1] << " " << s.cast[2] << " " << s.cast[3] << "\n";
-        return static_cast<bool>(file);
+        return WriteSaveFile(path, file.str());
     }
 }    // namespace Mahjong::Game
