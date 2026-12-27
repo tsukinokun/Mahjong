@@ -10,6 +10,7 @@
 #include "Game/Records.hpp"
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,8 @@ namespace Mahjong::Game {
 
     const std::vector<Achievement>& AllAchievements();
 
+    //! 目標に届いている実績の id（受け取ったかは問わない）。前後で比べると、新しく届いたものが分かる
+    std::set<std::string> MetAchievements(const Progress& progress);
     //! お礼を受け取れる（届いていて、まだ受け取っていない）数
     int CountClaimable(const Progress& progress);
     //! お礼を受け取る。受け取れなければ何も変えずに false

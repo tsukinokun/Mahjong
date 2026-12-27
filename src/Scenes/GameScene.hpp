@@ -58,6 +58,8 @@ namespace Mahjong::Scenes {
         void GrowFriendship();
         //! おみやげとお願いを「もふもふ荘」の記録に入れ、結果の画面に出す
         void BringSouvenirs();
+        //! この半荘で新しく届いた実績を、結果の画面に出す
+        void TellAchievements();
         //! 挑戦状の結果を記録し、結果の画面に出す。もらったお礼は reward に足す
         void SettleChallenge(Game::Records& records, Game::MatchReward& reward);
         //! お願いがかなったら札の色を変える
@@ -79,6 +81,7 @@ namespace Mahjong::Scenes {
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
         bool                                m_bondGrown   = false;
+        std::set<std::string>               m_metBefore;     // この半荘の前に、もう届いていた実績
         std::set<std::string>               m_awayBefore;    // この半荘の前に、まだ来ていなかった子
         float                               m_autoConfirm = 0.0f;
     };

@@ -5,6 +5,7 @@
 #include "AI/CpuPlayer.hpp"
 #include "Character/Characters.hpp"
 #include "Game/Achievements.hpp"
+#include "Game/Challenge.hpp"
 #include "Mahjong/Match.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
@@ -149,7 +150,7 @@ TEST(Achievements_ListIsWellFormed) {
         CHECK(a.count > 0 && a.target > 0);
         CHECK(!a.IsMet({empty, club, friends}));    // 始めたばかりでは、まだ届かない
     }
-    CHECK(ids.size() == 40 && names.size() == 40);
+    CHECK(ids.size() == 48 && names.size() == 48);
 }
 
 TEST(Achievements_AllCanBeReached) {
@@ -168,6 +169,18 @@ TEST(Achievements_AllCanBeReached) {
     for(const Furniture& f : AllFurniture()) {
         CHECK(f.prize || club.Make(f.id));    // 挑戦状の賞品が無くても、すべての実績に届く
     }
+    // テーマを一度そろえて片づける（トゲマルが来る。飾りは次で入れ替える）
+    for(const char* id : {"MoonWall", "Planet", "SkyPaper", "NightFloor"}) {
+        for(int i = 0; i < kSpotCount; ++i) {
+            if(club.At(static_cast<Spot>(i)).empty() && club.Put(static_cast<Spot>(i), id)) {
+                break;
+            }
+        }
+    }
+    CHECK(club.FinishedThemes().size() == 1);
+    for(int i = 0; i < kSpotCount; ++i) {
+        club.Put(static_cast<Spot>(i), "");
+    }
     const char* spots[] = {"Wreath", "Abacus", "Honey", "Trophy", "Cushions", "YarnBasket", "KnitRug", "WoolCloth"};
     for(const char* id : spots) {
         for(int i = 0; i < kSpotCount; ++i) {
@@ -183,7 +196,14 @@ TEST(Achievements_AllCanBeReached) {
             friends.MarkRead(c.id, episode);
         }
     }
-    CHECK(CountClaimable({records, club, friends}) == 40);
+    CHECK(CountClaimable({records, club, friends}) == 43);    // 残りは挑戦状の5つ
+    const auto before30 = MetAchievements({records, club, friends});
+    for(const Challenge& c : AllChallenges()) {
+        records.cleared.insert(c.id);
+    }
+    CHECK(CountClaimable({records, club, friends}) == 48);
+    const auto after30 = MetAchievements({records, club, friends});
+    CHECK(before30.size() == 43 && after30.size() == 48 && !before30.contains("Host1") && after30.contains("Host1") && after30.contains("Challenge30"));
 
     const Achievement& first  = AllAchievements().front();
     const int          before = club.Count(first.reward);
@@ -191,5 +211,6 @@ TEST(Achievements_AllCanBeReached) {
     CHECK(club.Count(first.reward) == before + first.count);
     CHECK(!Claim(first, records, club, friends));    // 二度はもらえない
     CHECK(club.Count(first.reward) == before + first.count);
-    CHECK(CountClaimable({records, club, friends}) == 39);
+    CHECK(CountClaimable({records, club, friends}) == 47);
+    CHECK(MetAchievements({records, club, friends}).size() == 48);    // 受け取った後も、届いたまま
 }

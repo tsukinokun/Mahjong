@@ -32,6 +32,8 @@ namespace Mahjong::UI {
         void ShowFriendship(const std::string& characterId, const std::string& text, bool levelUp);
         //! 最終順位の上に、うれしい知らせの札を足す（新しい子が来たとき）
         void ShowNews(const std::string& text);
+        //! この半荘で届いた実績の名前を、右上に並べる（多ければ「ほか○こ」）
+        void ShowAchievements(const std::vector<std::string>& names);
         //! もらった材料の札を足す（ShowRound・ShowStandings のすぐ後に呼ぶ）。title は札の見出し
         void ShowSouvenir(const Game::Materials& materials, const std::string& title);
         //! 最終順位に、お願いの結果を足す
@@ -81,6 +83,10 @@ namespace Mahjong::UI {
         std::string                                    m_exitLabel = "タイトルへ";
         Soft                                           m_news;
         Tsukino::ECS::Entity                           m_newsText{entt::null};
+        static constexpr int                           kMaxGoals = 3;
+        Soft                                           m_goalTitle;    // 「じっせき達成！」
+        std::array<Soft, kMaxGoals>                    m_goals{};
+        std::array<Tsukino::ECS::Entity, kMaxGoals>    m_goalNames{};
         Soft                                           m_souvenir;
         Tsukino::ECS::Entity                           m_souvenirTitle{entt::null};
         std::array<SouvenirSlot, Game::kMaterialCount> m_souvenirSlots{};

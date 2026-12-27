@@ -128,6 +128,19 @@ namespace Mahjong::UI {
         m_newsText = MakeLabel(scene, "", hlslpp::float2(0, -3), hlslpp::float2(550, 56), 0.62f, m_news.body, kSort + 19);
         Motion::Idle(registry, m_news.body, Motion::Bouncy(), 2033);
 
+        // 1位のひとことと4位の札の間（右上）に、上から並べる
+        m_goalTitle = MakeSoft(scene, Skin::Pill, hlslpp::float2(372, -236), hlslpp::float2(250, 48), Theme::Hiyoko(), body, kSort + 12);
+        MakeLabel(scene, "じっせき達成！", hlslpp::float2(0, -2), hlslpp::float2(240, 46), 0.54f, m_goalTitle.body, kSort + 15);
+        Motion::IdleStyle goalIdle = Motion::Bouncy();
+        goalIdle.tiltDeg           = 1.5f;
+        Motion::Idle(registry, m_goalTitle.body, goalIdle, 2034);
+        for(int i = 0; i < kMaxGoals; ++i) {
+            m_goals[i]     = MakeSoft(scene, Skin::Pill, hlslpp::float2(378.0f - 6.0f * static_cast<float>(i % 2), -191.0f + 42.0f * static_cast<float>(i)), hlslpp::float2(244, 40), Theme::Milk(), body, kSort + 8);
+            m_goalNames[i] = MakeLabel(scene, "", hlslpp::float2(12, -2), hlslpp::float2(210, 38), 0.46f, m_goals[i].body, kSort + 11);
+            MakeSoft(scene, Skin::Star, hlslpp::float2(-106, -2), hlslpp::float2(32, 34), Theme::Hiyoko(), m_goals[i].body, kSort + 10);
+            Motion::Idle(registry, m_goals[i].body, Motion::Gentle(), 2035 + static_cast<std::uint32_t>(i));
+        }
+
         m_souvenir      = MakeSoft(scene, Skin::Pill, hlslpp::float2(286, 276), hlslpp::float2(340, 52), Theme::Milk(), body, kSort + 4);
         const Soft tag  = MakeSoft(scene, Skin::Pill, hlslpp::float2(0, -28), hlslpp::float2(190, 30), Theme::Hiyoko(), m_souvenir.body, kSort + 9);
         m_souvenirTitle = MakeLabel(scene, "", hlslpp::float2(0, -1), hlslpp::float2(186, 28), 0.38f, tag.body, kSort + 12);
@@ -202,6 +215,10 @@ namespace Mahjong::UI {
         Motion::Hide(registry, m_subText);
         Motion::Hide(registry, m_friend.body);
         Motion::Hide(registry, m_news.body);
+        Motion::Hide(registry, m_goalTitle.body);
+        for(const Soft& goal : m_goals) {
+            Motion::Hide(registry, goal.body);
+        }
         Motion::Hide(registry, m_souvenir.body);
         Motion::Hide(registry, m_request.body);
         m_quote.Hide();
@@ -589,6 +606,28 @@ namespace Mahjong::UI {
             Pop(m_news.node, m_news.body, 0.25f);
             if(m_sounds != nullptr) {
                 m_sounds->Play(View::Sfx::Win, 0.6f);
+            }
+        });
+    }
+
+    void ResultPanel::ShowAchievements(const std::vector<std::string>& names) {
+        const int total = static_cast<int>(names.size());
+        if(total == 0) {
+            return;
+        }
+        const int shown = std::min(total, kMaxGoals);
+        for(int i = 0; i < shown; ++i) {
+            const bool rest = i == kMaxGoals - 1 && total > kMaxGoals;    // 最後の1つは「ほか」にまとめる
+            SetText(*m_scene, m_goalNames[i], rest ? "ほか " + std::to_string(total - i) + "こ" : names[i]);
+        }
+        const float start = m_steps.empty() ? 0.0f : m_steps.back().at + 0.4f;
+        for(int i = 0; i < shown; ++i) {
+            At(start + 0.15f * static_cast<float>(i + 1), [this, i]() { Pop(m_goals[i].node, m_goals[i].body, 0.1f); });
+        }
+        At(start, [this]() {
+            Pop(m_goalTitle.node, m_goalTitle.body, 0.2f);
+            if(m_sounds != nullptr) {
+                m_sounds->Play(View::Sfx::Riichi, 0.6f);
             }
         });
     }

@@ -4,6 +4,7 @@
 //-------------------------------------------------------------
 #include "Scenes/GameScene.hpp"
 
+#include "Game/Achievements.hpp"
 #include "Game/Arrivals.hpp"
 #include "Game/Clubhouse.hpp"
 #include "Game/Friendship.hpp"
@@ -33,6 +34,13 @@ namespace Mahjong::Scenes {
             auto records = Game::Records::Load();
             records.Adopt(club.Keepsakes());
             return Game::AwayCharacters({records, club, Game::FriendshipBook::Load()});
+        }
+
+        //! 保存した記録から見て、目標に届いている実績
+        std::set<std::string> LoadMet(const Game::Clubhouse& club) {
+            auto records = Game::Records::Load();
+            records.Adopt(club.Keepsakes());
+            return Game::MetAchievements({records, club, Game::FriendshipBook::Load()});
         }
     }    // namespace
 
@@ -170,6 +178,7 @@ namespace Mahjong::Scenes {
             m_bondGrown = true;
             GrowFriendship();
             BringSouvenirs();
+            TellAchievements();
         }
         RefreshRequest();
     }
@@ -179,6 +188,7 @@ namespace Mahjong::Scenes {
             return;
         }
         m_awayBefore     = LoadAway(m_club);
+        m_metBefore      = LoadMet(m_club);
         const auto& all  = Character::AllCharacters();
         const auto& self = all.at(m_settings.cast[m_settings.humanSeat]);
         auto        book = Game::FriendshipBook::Load();
@@ -239,6 +249,21 @@ namespace Mahjong::Scenes {
         if(!who.empty()) {
             m_presenter.Result().ShowNews(who + "が、もふもふ荘にやって来た！");
         }
+    }
+
+    void GameScene::TellAchievements() {
+        if(m_settings.humanSeat < 0 || !m_settings.keepBond) {
+            return;
+        }
+        const auto               met = LoadMet(m_club);
+        std::vector<std::string> names;
+        for(const Game::Achievement& a : Game::AllAchievements()) {
+            if(met.contains(a.id) && !m_metBefore.contains(a.id)) {
+                names.push_back(a.name);
+                Tsukino::Core::Log::Info("Achievement: " + a.id);
+            }
+        }
+        m_presenter.Result().ShowAchievements(names);
     }
 
     void GameScene::SettleChallenge(Game::Records& records, Game::MatchReward& reward) {
