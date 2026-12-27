@@ -32,6 +32,14 @@ namespace Mahjong::AI {
 
     inline constexpr int kRiskyDanger = 5;    // これ以上なら「あぶないかも」と伝える
 
+    enum class TileSafety {
+        Safe,       //!< 危ない相手には当たらない（現物と、リーチの後に通った牌）
+        Unclear,    //!< どちらとも言えない（筋・見えている枚数の多い字牌など）
+        Risky,      //!< 当たるかもしれない
+    };
+    //! その牌を切る危なさ。HasThreat が true のときに使う
+    TileSafety SafetyOf(const Round& round, int seat, TileType type);
+
     //! 自分の番の助言。切る牌を選ぶ場面でなければ（ツモ切りしかできないときも）無し
     std::optional<Advice> AdviseSelfTurn(const Round& round, int seat, const std::vector<Action>& legal);
 }    // namespace Mahjong::AI

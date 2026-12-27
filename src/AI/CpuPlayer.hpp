@@ -53,7 +53,10 @@ namespace Mahjong::AI {
     };
 
     //! その牌をリーチ者たちへ切る危険度（0 = 現物 … 大きいほど危ない）。リーチ者がいなければ 0
-    int DangerOf(const Round& round, int seat, TileType type);
+    //! countPassed なら、リーチの後にほかの人が切って通った牌も現物に数える（助言で使う。CPU は数えない）
+    int DangerOf(const Round& round, int seat, TileType type, bool countPassed = false);
+    //! 危ない相手（リーチ者、または3副露以上）がいるか
+    bool HasThreat(const Round& round, int seat);
 
     //-------------------------------------------------------------
     // 打牌の評価（CPU と、人への助言 Adviser で同じものを使う）。見えている牌だけで決める
@@ -66,7 +69,7 @@ namespace Mahjong::AI {
         int    danger  = 0;     // DangerOf の値
     };
     //! legal の打牌をすべて調べる
-    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal);
+    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal, bool countPassed = false);
     //! 一番進んだ形の向聴数（空なら 99）
     int BestShanten(const std::vector<DiscardOption>& options);
     //! 切る牌を選ぶ（空なら nullptr）。fold なら一番安全な牌

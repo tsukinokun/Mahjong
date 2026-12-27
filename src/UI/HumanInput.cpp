@@ -41,6 +41,11 @@ namespace Mahjong::UI {
         // そうだんのボタン（自分のキャラの顔の上。押すと同じ所に吹き出しが出る）
         const hlslpp::float2 kAskPos(104.0f, 474.0f);
 
+        // 安全・あぶないの印（手牌の左上のかど）と、その説明の札
+        const hlslpp::float2 kSafetySize(26.0f, 27.0f);
+        const hlslpp::float2 kSafetyOffset(-21.0f, -5.0f);
+        const hlslpp::float2 kLegendPos(500.0f, 582.0f);
+
         // 待ちの表示（自分の河の右。左の端をそろえる）
         constexpr float kWaitLeft   = 756.0f;
         constexpr float kWaitY      = 542.0f;
@@ -164,6 +169,25 @@ namespace Mahjong::UI {
         Motion::Idle(registry, m_adviceMark.body, markIdle, 1211);
         SetVisible(scene, m_adviceMark.node, false);
 
+        for(int i = 0; i < kMaxPickers; ++i) {
+            Motion::IdleStyle style = Motion::Bouncy();
+            style.swayDeg           = 5.0f;
+            style.floatPx           = 1.5f;
+            m_safeMarks[i]          = MakeSoft(scene, Skin::Heart, hlslpp::float2(0, 0), kSafetySize, Theme::Mint(), entt::null, 5);
+            m_riskyMarks[i]         = MakeRiskyMark(hlslpp::float2(0, 0), entt::null, 5);
+            Motion::Idle(registry, m_safeMarks[i].body, style, 1220 + i);
+            Motion::Idle(registry, m_riskyMarks[i].body, style, 1240 + i);
+            SetVisible(scene, m_safeMarks[i].node, false);
+            SetVisible(scene, m_riskyMarks[i].node, false);
+        }
+        m_legend = MakeSoft(scene, Skin::Pill, kLegendPos, hlslpp::float2(222, 40), Theme::Milk(), entt::null, 7);
+        MakeSoft(scene, Skin::Heart, hlslpp::float2(-90, -2), kSafetySize, Theme::Mint(), m_legend.body, 9);
+        MakeLabel(scene, "安全", hlslpp::float2(-50, -2), hlslpp::float2(56, 34), 0.42f, m_legend.body, 10);
+        MakeRiskyMark(hlslpp::float2(-4, -2), m_legend.body, 9);
+        MakeLabel(scene, "あぶない", hlslpp::float2(54, -2), hlslpp::float2(90, 34), 0.42f, m_legend.body, 10);
+        Motion::Idle(registry, m_legend.body, Motion::Gentle(), 1212);
+        SetVisible(scene, m_legend.node, false);
+
         m_waitPanel = MakeSoft(scene, Skin::Panel, hlslpp::float2(200, kWaitY), hlslpp::float2(200, kWaitHeight), Theme::Milk(), entt::null, 6);
         m_waitTitle = MakeLabel(scene, "待ち", hlslpp::float2(0, 0), hlslpp::float2(110, 28), 0.42f, m_waitPanel.body, 9);
         for(int i = 0; i < kMaxWaits; ++i) {
@@ -208,6 +232,12 @@ namespace Mahjong::UI {
         m_say       = std::move(say);
     }
 
+    Soft HumanInput::MakeRiskyMark(const hlslpp::float2& center, Tsukino::ECS::Entity parent, int sortOrder) {
+        const Soft mark = MakeSoft(*m_scene, Skin::Circle, center, kSafetySize, Theme::Ichigo(), parent, sortOrder);
+        MakeLabel(*m_scene, "!", hlslpp::float2(0, -1), kSafetySize, 0.5f, mark.body, sortOrder + 2);
+        return mark;
+    }
+
     void HumanInput::ShowAdvice(const Game::MatchDriver& driver) {
         const Round* round = driver.GetMatch().CurrentRoundPtr();
         if(round == nullptr || !m_advice) {
@@ -224,14 +254,37 @@ namespace Mahjong::UI {
                 Motion::Bump(m_scene->GetRegistry(), m_buttons[i].soft.body, 0.2f);
             }
         }
-        if(!win) {
-            Motion::PopIn(m_scene->GetRegistry(), m_adviceMark.body);
+        if(win) {
+            return;
+        }
+        auto& registry = m_scene->GetRegistry();
+        Motion::PopIn(registry, m_adviceMark.body);
+        // 危ない相手がいれば、ほかの牌の危なさも見せる
+        const int seat = driver.HumanSeat();
+        m_showSafety   = AI::HasThreat(*round, seat);
+        if(m_showSafety) {
+            for(int type = 0; type < kTileTypeCount; ++type) {
+                m_safety[type] = AI::SafetyOf(*round, seat, static_cast<TileType>(type));
+            }
+            for(int i = 0; i < kMaxPickers; ++i) {
+                Motion::PopIn(registry, m_safeMarks[i].body, 0.02f * static_cast<float>(i));
+                Motion::PopIn(registry, m_riskyMarks[i].body, 0.02f * static_cast<float>(i));
+            }
+            HideNote();    // 説明の札と同じ所なので、手番の札は先に片づける
+            SetVisible(*m_scene, m_legend.node, true);
+            Motion::PopIn(registry, m_legend.body, 0.1f);
         }
     }
 
     void HumanInput::ClearAdvice() {
         SetVisible(*m_scene, m_askButton.soft.node, false);
         SetVisible(*m_scene, m_adviceMark.node, false);
+        SetVisible(*m_scene, m_legend.node, false);
+        for(int i = 0; i < kMaxPickers; ++i) {
+            SetVisible(*m_scene, m_safeMarks[i].node, false);
+            SetVisible(*m_scene, m_riskyMarks[i].node, false);
+        }
+        m_showSafety = false;
         if(m_adviceShown) {
             m_say("");
         }
@@ -443,6 +496,8 @@ namespace Mahjong::UI {
             if(!selectable) {
                 SetVisible(*m_scene, picker, false);
                 SetVisible(*m_scene, m_marks[i].node, false);
+                SetVisible(*m_scene, m_safeMarks[i].node, false);
+                SetVisible(*m_scene, m_riskyMarks[i].node, false);
                 continue;
             }
             // 牌の表の面（少し寝ている）の四隅を画面へ写す。上は浮かせた分だけ余らせる
@@ -466,6 +521,13 @@ namespace Mahjong::UI {
             if(Hovered(*m_scene, picker)) {
                 hover = i;
             }
+
+            // 危ない相手がいるときの、安全・あぶないの印
+            const AI::TileSafety safety = m_showSafety ? m_safety[hand[i].type] : AI::TileSafety::Unclear;
+            SetVisible(*m_scene, m_safeMarks[i].node, safety == AI::TileSafety::Safe);
+            SetVisible(*m_scene, m_riskyMarks[i].node, safety == AI::TileSafety::Risky);
+            SetPosition(*m_scene, m_safeMarks[i].node, top + kSafetyOffset);
+            SetPosition(*m_scene, m_riskyMarks[i].node, top + kSafetyOffset);
 
             // 打つとテンパイになる牌に星（リーチできる牌はひよこ色）
             const bool isAdvised = m_adviceShown && m_advice->kind != AI::AdviceKind::Win && hand[i].id == m_advice->action.tile.id;

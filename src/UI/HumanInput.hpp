@@ -10,6 +10,7 @@
 //! - 打つとテンパイになる牌の上に星（リーチできる牌はひよこ色）
 //! - テンパイ中は左下に「待ち」の牌と残り枚数。カーソルを乗せた牌を切ったときの待ちも見せる
 //! - 自分の番に「そうだん」を押すと、自分のキャラがおすすめの牌を持ち上げ（肉球の印）、理由を話す
+//! - リーチした相手がいれば、「そうだん」で手牌にも印が付く（ハート = 当たらない、！ = あぶないかも）
 //! - 自分の番になると「あなたの番」、鳴けるときは「鳴けるよ」などの小さな札
 //-------------------------------------------------------------
 #pragma once
@@ -93,6 +94,7 @@ namespace Mahjong::UI {
         //! 助言を出す／片づける
         void ShowAdvice(const Game::MatchDriver& driver);
         void ClearAdvice();
+        Soft MakeRiskyMark(const hlslpp::float2& center, Tsukino::ECS::Entity parent, int sortOrder);
 
         // 助言（そうだん）
         int                                     m_assist = 0;
@@ -100,6 +102,11 @@ namespace Mahjong::UI {
         std::function<void(const std::string&)> m_say;
         SoftButton                              m_askButton;
         Soft                                    m_adviceMark;    // すすめる牌の上の肉球
+        std::array<Soft, kMaxPickers>           m_safeMarks{};     // 当たらない牌のハート
+        std::array<Soft, kMaxPickers>           m_riskyMarks{};    // あぶないかもしれない牌の「！」
+        Soft                                    m_legend;          // 印の説明の札
+        bool                                    m_showSafety = false;
+        std::array<AI::TileSafety, kTileTypeCount> m_safety{};     // 種類ごとの危なさ（印を出す間だけ使う）
         std::optional<AI::Advice>               m_advice;
         bool                                    m_adviceShown = false;
         int                                     m_adviceTurn  = 0;

@@ -6,6 +6,7 @@
 #include "Character/AdviceLines.hpp"
 #include "Character/Characters.hpp"
 #include "Mahjong/Match.hpp"
+#include "Mahjong/Shanten.hpp"
 #include "TestHelpers.hpp"
 
 #include <Tsukino/Core/Testing/UnitTest.hpp>
@@ -80,6 +81,72 @@ TEST(Adviser_SafeAgainstRiichi) {
     const Round round  = AfterRiichi("1379m1379p137s35z");
     const auto  advice = AI::AdviseSelfTurn(round, 2, round.LegalActions(2));
     CHECK(advice && advice->kind == AI::AdviceKind::Safe && advice->action.tile.type == Types::West && advice->danger == 0);
+}
+
+TEST(Adviser_PassedTilesAreSafe) {
+    // 席1 のリーチのあと席2 が切って通った牌は、席1 が捨てていなくても安全
+    Round      round = AfterRiichi("1379m1379p137s35z");
+    const auto type  = ParseTiles("9m").front().type;
+    CHECK(AI::HasThreat(round, 2) && !AI::HasThreat(round, 1));
+    CHECK(AI::SafetyOf(round, 3, Types::West) == AI::TileSafety::Safe);
+    CHECK(AI::SafetyOf(round, 3, type) == AI::TileSafety::Risky);
+    for(const Action& a : round.LegalActions(2)) {
+        if(a.type == ActionType::Discard && a.tile.type == type) {
+            CHECK(round.Submit(a));
+            break;
+        }
+    }
+    PassAll(round);
+    CHECK(round.Player(1).discardedTypes[type] == 0 && round.Player(1).passedTypes[type] == 1);
+    CHECK(AI::SafetyOf(round, 3, type) == AI::TileSafety::Safe);
+    CHECK(AI::DangerOf(round, 3, type) > 0);    // CPU の数え方は変えていない
+}
+
+TEST(Adviser_SafeTilesNeverDealIn) {
+    // 「安全」とした牌を切って、危ない相手にロンされることはない
+    int safe = 0;
+    for(int m = 0; m < 1; ++m) {
+        Match                      match(RuleConfig{}, 900 + m);
+        std::vector<AI::CpuPlayer> cpus;
+        for(int seat = 0; seat < 4; ++seat) {
+            cpus.emplace_back(AI::CpuProfile{"CPU", 0.9f, 0.6f, 0.9f}, 60 + m * 4 + seat);
+        }
+        while(!match.IsFinished() && match.RoundsPlayed() < 30) {
+            match.StartNextRound();
+            Round& round = match.CurrentRound();
+            int    guard = 0;
+            while(!round.IsFinished() && ++guard < 5000) {
+                round.TakeEvents();
+                for(int seat : round.PendingSeats()) {
+                    const auto   legal  = round.LegalActions(seat);
+                    const Action action = cpus[seat].Decide(round, seat, legal);
+                    if(action.type == ActionType::Discard && AI::HasThreat(round, seat)) {
+                        // ほかの人の手を直接見て、本当に当たらないかを確かめる
+                        for(int type = 0; type < kTileTypeCount; ++type) {
+                            const auto t = static_cast<TileType>(type);
+                            if(AI::SafetyOf(round, seat, t) != AI::TileSafety::Safe) {
+                                continue;
+                            }
+                            for(int other = 0; other < 4; ++other) {
+                                const PlayerState& p = round.Player(other);
+                                if(other == seat || (!p.riichi && p.hand.MeldCount() < 3)) {
+                                    continue;
+                                }
+                                const auto waits   = WaitingTypes(p.hand.ConcealedCounts(), p.hand.MeldCount());
+                                const bool furiten = std::any_of(waits.begin(), waits.end(), [&](TileType w) { return p.discardedTypes[w] > 0; });
+                                const bool waiting = std::find(waits.begin(), waits.end(), t) != waits.end();
+                                CHECK(!waiting || furiten || p.riichiFuriten);
+                                ++safe;
+                            }
+                        }
+                    }
+                    round.Submit(action);
+                }
+            }
+            match.FinishRound();
+        }
+    }
+    CHECK(safe > 300);
 }
 
 TEST(Adviser_DoesNotPeek) {

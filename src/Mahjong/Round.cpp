@@ -566,6 +566,13 @@ namespace Mahjong {
             return;
         }
 
+        // リーチ者がロンしなかった牌は、フリテンになるので、もうその人には当たらない
+        for(int seat = 0; seat < PlayerCount(); ++seat) {
+            if(seat != m_discarder && m_players[seat].riichi) {
+                ++m_players[seat].passedTypes[m_respondTile.type];
+            }
+        }
+
         if(m_chankanPhase) {
             // 加槓が通った
             m_anyCall = true;

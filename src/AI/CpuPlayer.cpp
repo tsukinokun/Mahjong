@@ -90,11 +90,18 @@ namespace Mahjong::AI {
         }
     }    // namespace
 
-    int DangerOf(const Round& round, int seat, TileType type) {
+    bool HasThreat(const Round& round, int seat) { return !Threats(round, seat).empty(); }
+
+    int DangerOf(const Round& round, int seat, TileType type, bool countPassed) {
         int              danger  = 0;
         const TileCounts visible = round.VisibleCounts(seat);
         for(int other : Threats(round, seat)) {
-            const TileCounts& river = round.Player(other).discardedTypes;
+            TileCounts river = round.Player(other).discardedTypes;
+            if(countPassed) {
+                for(int i = 0; i < kTileTypeCount; ++i) {
+                    river[i] = static_cast<TileCounts::value_type>(river[i] + round.Player(other).passedTypes[i]);
+                }
+            }
             int               d     = 0;
             if(river[type] > 0) {
                 d = 0;    // 現物
@@ -120,7 +127,7 @@ namespace Mahjong::AI {
         return danger;
     }
 
-    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal) {
+    std::vector<DiscardOption> EvaluateDiscards(const Round& round, int seat, const std::vector<Action>& legal, bool countPassed) {
         const PlayerState&         player    = round.Player(seat);
         const TileCounts           counts    = player.hand.ConcealedCounts();
         const int                  meldCount = player.hand.MeldCount();
@@ -135,7 +142,7 @@ namespace Mahjong::AI {
             option.action  = a;
             option.shanten = Shanten(c, meldCount);
             option.value   = TileValue(round, seat, a.tile, counts);
-            option.danger  = DangerOf(round, seat, a.tile.type);
+            option.danger  = DangerOf(round, seat, a.tile.type, countPassed);
             options.push_back(option);
         }
         // 有効牌は、向聴数が最小のものだけ数える

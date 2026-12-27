@@ -38,6 +38,7 @@ namespace Mahjong {
         Hand                   hand;
         std::vector<RiverTile> river;
         TileCounts             discardedTypes{};    // 自分が捨てた種類（鳴かれた物も含む。フリテン判定用）
+        TileCounts             passedTypes{};       // リーチ後に、ほかの人が切ってロンしなかった種類（もうロンできない）
         bool                   riichi          = false;
         bool                   doubleRiichi    = false;
         bool                   ippatsu         = false;

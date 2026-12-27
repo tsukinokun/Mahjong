@@ -21,6 +21,11 @@ namespace Mahjong::AI {
         }
     }    // namespace
 
+    TileSafety SafetyOf(const Round& round, int seat, TileType type) {
+        const int danger = DangerOf(round, seat, type, true);
+        return danger == 0 ? TileSafety::Safe : danger < kRiskyDanger ? TileSafety::Unclear : TileSafety::Risky;
+    }
+
     std::optional<Advice> AdviseSelfTurn(const Round& round, int seat, const std::vector<Action>& legal) {
         Advice advice;
         for(const Action& a : legal) {
@@ -30,7 +35,7 @@ namespace Mahjong::AI {
                 return advice;
             }
         }
-        const std::vector<DiscardOption> options = EvaluateDiscards(round, seat, legal);
+        const std::vector<DiscardOption> options = EvaluateDiscards(round, seat, legal, true);
         if(options.size() < 2) {
             return std::nullopt;
         }
