@@ -12,6 +12,7 @@
     38     側面（上が牌の地の色、下が背の色）
 """
 
+import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -59,44 +60,111 @@ def circle(draw, cx, cy, r, color):
     draw.ellipse(((cx - ri) * s, (cy - ri) * s, (cx + ri) * s, (cy + ri) * s), fill=color)
 
 
-def stick(draw, cx, cy, color, h=34, w=11):
+def stick(draw, cx, cy, color, h=34, w=14, angle=0.0):
+    """竹1本。上下の端と真ん中に節があり、節の間は少し細い。angle は傾き（度。正で上が右へ倒れる）"""
+    t = math.radians(angle)
+    ct, st = math.cos(t), math.sin(t)
+
+    def at(x, y):
+        return ((cx + x * ct - y * st) * SCALE, (cy + x * st + y * ct) * SCALE)
+
+    def box(x0, y0, x1, y1, fill):
+        draw.polygon([at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)], fill=fill)
+
+    def knot(y):
+        # 角の丸い節
+        r = w * 0.17
+        box(-w / 2 + r, y - r, w / 2 - r, y + r, color)
+        for x in (-w / 2 + r, w / 2 - r):
+            px, py = at(x, y)
+            draw.ellipse((px - r * SCALE, py - r * SCALE, px + r * SCALE, py + r * SCALE), fill=color)
+
+    box(-w * 0.38, -h / 2 + 1, w * 0.38, h / 2 - 1, color)
+    box(-w * 0.07, -h / 2 + w * 0.42, w * 0.07, -w * 0.3, IVORY)    # 節の間の白い筋
+    box(-w * 0.07, w * 0.3, w * 0.07, h / 2 - w * 0.42, IVORY)
+    for y in (-h / 2 + w * 0.17, 0, h / 2 - w * 0.17):
+        knot(y)
+
+
+def bird(draw):
+    """1索の鳥（尾羽を広げた孔雀）。横向きで、頭は左上"""
     s = SCALE
-    draw.rounded_rectangle(((cx - w / 2) * s, (cy - h / 2) * s, (cx + w / 2) * s, (cy + h / 2) * s),
-                           radius=w * 0.45 * s, fill=color)
-    draw.line(((cx - w / 2) * s, cy * s, (cx + w / 2) * s, cy * s), fill=IVORY, width=2 * s)
+
+    def oval(cx, cy, rx, ry, color, angle=0.0):
+        t = math.radians(angle)
+        pts = []
+        for i in range(60):
+            a = math.tau * i / 60
+            x, y = rx * math.cos(a), ry * math.sin(a)
+            pts.append(((cx + x * math.cos(t) - y * math.sin(t)) * s, (cy + x * math.sin(t) + y * math.cos(t)) * s))
+        draw.polygon(pts, fill=color)
+
+    def line(points, color, width):
+        draw.line([(x * s, y * s) for x, y in points], fill=color, width=int(width * s), joint="curve")
+
+    # 尾羽: 体の後ろから右下へ広がる5枚。先に目玉の模様
+    root = (62, 92)
+    for deg, length, color in ((8, 48, GREEN), (30, 56, BLUE), (52, 62, GREEN), (74, 62, BLUE), (96, 56, GREEN)):
+        a = math.radians(deg)
+        tip = (root[0] + length * math.cos(a), root[1] + length * math.sin(a))
+        mid = ((root[0] + tip[0]) / 2, (root[1] + tip[1]) / 2)
+        oval(mid[0], mid[1], length / 2 + 4, 7.5, color, deg)
+        eye = (root[0] + (length - 7) * math.cos(a), root[1] + (length - 7) * math.sin(a))
+        oval(eye[0], eye[1], 5.4, 5.4, IVORY)
+        oval(eye[0], eye[1], 3.4, 3.4, RED)
+    # 首と体
+    line([(42, 44), (40, 58), (46, 74)], GREEN, 15)
+    oval(56, 84, 25, 18, GREEN, 28)
+    # 羽
+    oval(62, 82, 17, 9.5, IVORY, 28)
+    oval(62, 82, 14.5, 7, RED, 28)
+    # 頭・くちばし・目・とさか
+    oval(43, 38, 12.5, 12, GREEN)
+    draw.polygon([(x * s, y * s) for x, y in ((33, 33), (17, 41), (33, 44))], fill=RED)
+    oval(40, 36, 4, 4, IVORY)
+    oval(39.4, 36, 2.1, 2.1, BLACK)
+    for x, y in ((36, 16), (46, 13), (56, 17)):
+        line([(45, 28), (x, y)], GREEN, 2.6)
+        oval(x, y, 4, 4, RED)
+    # 足
+    for x in (46, 56):
+        line([(x, 98), (x - 3, 124)], RED, 3.6)
+        line([(x - 11, 126), (x - 3, 123), (x + 5, 126)], RED, 3.4)
 
 
 # 筒子・索子の配置（セルに対する割合）と色
 PIN_LAYOUT = {
     2: [(0.5, 0.27, BLUE), (0.5, 0.73, GREEN)],
-    3: [(0.25, 0.2, BLUE), (0.5, 0.5, RED), (0.75, 0.8, GREEN)],
+    3: [(0.23, 0.18, BLUE), (0.5, 0.5, RED), (0.77, 0.82, GREEN)],
     4: [(0.3, 0.27, BLUE), (0.7, 0.27, GREEN), (0.3, 0.73, GREEN), (0.7, 0.73, BLUE)],
     5: [(0.27, 0.22, BLUE), (0.73, 0.22, GREEN), (0.5, 0.5, RED), (0.27, 0.78, GREEN), (0.73, 0.78, BLUE)],
-    6: [(0.3, 0.18, GREEN), (0.7, 0.18, GREEN), (0.3, 0.55, RED), (0.7, 0.55, RED), (0.3, 0.82, RED), (0.7, 0.82, RED)],
-    7: [(0.22, 0.13, GREEN), (0.5, 0.22, GREEN), (0.78, 0.31, GREEN),
-        (0.3, 0.6, RED), (0.7, 0.6, RED), (0.3, 0.84, RED), (0.7, 0.84, RED)],
-    8: [(x, y, BLUE) for y in (0.14, 0.38, 0.62, 0.86) for x in (0.3, 0.7)],
-    9: [(x, y, c) for y, c in ((0.2, BLUE), (0.5, RED), (0.8, GREEN)) for x in (0.22, 0.5, 0.78)],
+    6: [(0.29, 0.18, GREEN), (0.71, 0.18, GREEN), (0.29, 0.55, RED), (0.71, 0.55, RED), (0.29, 0.82, RED), (0.71, 0.82, RED)],
+    7: [(0.19, 0.13, GREEN), (0.5, 0.23, GREEN), (0.81, 0.33, GREEN),
+        (0.31, 0.59, RED), (0.69, 0.59, RED), (0.31, 0.84, RED), (0.69, 0.84, RED)],
+    8: [(x, y, BLUE) for y in (0.14, 0.38, 0.62, 0.86) for x in (0.29, 0.71)],
+    9: [(x, y, c) for y, c in ((0.19, BLUE), (0.5, RED), (0.81, GREEN)) for x in (0.19, 0.5, 0.81)],
 }
-PIN_RADIUS = {2: 22, 3: 18, 4: 20, 5: 17, 6: 16, 7: 13, 8: 14, 9: 15}
+PIN_RADIUS = {2: 28, 3: 23, 4: 24, 5: 22, 6: 21, 7: 18, 8: 19, 9: 19}
 
+# 索子: (横, 縦, 色)。縦の位置と竹の長さは段の数で決める
 SOU_LAYOUT = {
-    2: [(0.5, 0.28, GREEN), (0.5, 0.72, GREEN)],
-    3: [(0.5, 0.28, GREEN), (0.3, 0.72, GREEN), (0.7, 0.72, GREEN)],
-    4: [(0.3, 0.28, GREEN), (0.7, 0.28, GREEN), (0.3, 0.72, GREEN), (0.7, 0.72, GREEN)],
-    5: [(0.25, 0.28, GREEN), (0.75, 0.28, GREEN), (0.5, 0.5, RED), (0.25, 0.72, GREEN), (0.75, 0.72, GREEN)],
-    6: [(x, y, GREEN) for y in (0.28, 0.72) for x in (0.22, 0.5, 0.78)],
-    7: [(0.5, 0.17, RED)] + [(x, y, GREEN) for y in (0.5, 0.82) for x in (0.22, 0.5, 0.78)],
-    8: [(x, y, GREEN) for y in (0.28, 0.72) for x in (0.17, 0.39, 0.61, 0.83)],
-    9: [(x, y, RED if x == 0.5 else GREEN) for y in (0.17, 0.5, 0.83) for x in (0.22, 0.5, 0.78)],
+    2: [(0.5, 0.27, GREEN), (0.5, 0.73, GREEN)],
+    3: [(0.5, 0.27, GREEN), (0.27, 0.73, GREEN), (0.73, 0.73, GREEN)],
+    4: [(0.27, 0.27, GREEN), (0.73, 0.27, GREEN), (0.27, 0.73, GREEN), (0.73, 0.73, GREEN)],
+    5: [(0.2, 0.27, GREEN), (0.8, 0.27, GREEN), (0.5, 0.5, RED), (0.2, 0.73, GREEN), (0.8, 0.73, GREEN)],
+    6: [(x, y, GREEN) for y in (0.27, 0.73) for x in (0.2, 0.5, 0.8)],
+    7: [(0.5, 0.19, RED)] + [(x, y, GREEN) for y in (0.5, 0.81) for x in (0.2, 0.5, 0.8)],
+    9: [(x, y, RED if x == 0.5 else GREEN) for y in (0.19, 0.5, 0.81) for x in (0.2, 0.5, 0.8)],
 }
+SOU_SIZE = {7: (46, 19), 9: (46, 19)}    # 竹の長さと太さ（ほかは SOU_DEFAULT）
+SOU_DEFAULT = (66, 20)
 
 
 def draw_man(n, red=False):
     img = new_cell()
     d = ImageDraw.Draw(img)
-    text_center(d, CELL_W / 2, CELL_H * 0.3, KANJI_NUMBERS[n - 1], 52, RED if red else BLACK)
-    text_center(d, CELL_W / 2, CELL_H * 0.72, "萬", 54, RED)
+    text_center(d, CELL_W / 2, CELL_H * 0.28, KANJI_NUMBERS[n - 1], 66, RED if red else BLACK)
+    text_center(d, CELL_W / 2, CELL_H * 0.73, "萬", 72, RED, stroke=1)
     return img
 
 
@@ -117,13 +185,19 @@ def draw_sou(n, red=False):
     img = new_cell()
     d = ImageDraw.Draw(img)
     if n == 1:
-        # 1索は鳥の代わりに大きな竹1本と赤い印
-        stick(d, CELL_W / 2, CELL_H * 0.55, GREEN, h=90, w=26)
-        circle(d, CELL_W / 2, CELL_H * 0.2, 16, RED)
+        bird(d)
         return img
-    h = 34 if n != 9 and n != 7 else 30
+    if n == 8:
+        # 8索: 上の段は M、下の段は W の形（外の2本はまっすぐ、内の2本は斜め）
+        for y, lean in ((0.27, -1), (0.73, 1)):
+            for x in (0.13, 0.87):
+                stick(d, CELL_W * x, CELL_H * y, GREEN, h=66, w=18)
+            for x, side in ((0.365, 1), (0.635, -1)):
+                stick(d, CELL_W * x, CELL_H * y, GREEN, h=64, w=18, angle=26 * lean * side)
+        return img
+    h, w = SOU_SIZE.get(n, SOU_DEFAULT)
     for x, y, c in SOU_LAYOUT[n]:
-        stick(d, CELL_W * x, CELL_H * y, RED if red else c, h=h)
+        stick(d, CELL_W * x, CELL_H * y, RED if red else c, h=h, w=w)
     return img
 
 
