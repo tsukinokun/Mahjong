@@ -45,7 +45,8 @@ namespace Mahjong::Game {
             return false;
         }
         const Round* round = m_match.CurrentRoundPtr();
-        if(round == nullptr || round->IsFinished()) {
+        // 行動した直後は、出来事がまだ Round に残っている（演出はこれから）
+        if(round == nullptr || round->IsFinished() || round->HasEvents()) {
             return false;
         }
         const auto pending = round->PendingSeats();

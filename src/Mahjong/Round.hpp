@@ -62,6 +62,8 @@ namespace Mahjong {
 
         //! 溜まった出来事を受け取る（受け取った分は消える）
         std::vector<Event> TakeEvents();
+        //! 受け取られていない出来事があるか
+        bool               HasEvents() const { return !m_events.empty(); }
 
         bool               IsFinished() const { return m_phase == Phase::Finished; }
         const RoundResult& Result() const { return m_result; }
