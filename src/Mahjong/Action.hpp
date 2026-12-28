@@ -53,7 +53,7 @@ namespace Mahjong {
         DoraRevealed,      // 新ドラ（tile = 表示牌）
         Win,               // 和了（seat, fromSeat = 放銃者 / ツモは -1, tile）
         ExhaustiveDraw,    // 荒牌流局
-        AbortiveDraw,      // 途中流局（九種九牌）
+        AbortiveDraw,      // 途中流局（理由は RoundResult::abort）
     };
 
     struct Event {
@@ -78,6 +78,15 @@ namespace Mahjong {
 
     enum class RoundEndKind : std::uint8_t { Ron, Tsumo, ExhaustiveDraw, AbortiveDraw };
 
+    //! 途中流局の理由
+    enum class AbortReason : std::uint8_t {
+        NineTerminals,    // 九種九牌
+        FourWinds,        // 四風連打（第一打が4人とも同じ風牌）
+        FourRiichi,       // 四家立直
+        FourKans,         // 四槓散了（2人以上で合わせて4回のカン）
+    };
+    const char* AbortName(AbortReason reason);
+
     struct WinRecord {
         int       seat     = -1;
         int       fromSeat = -1;    // ツモは -1
@@ -85,6 +94,7 @@ namespace Mahjong {
         Hand      hand;             // 和了牌を含む
         WinResult result;
         int       received = 0;     // 本場・供託を含めて受け取った点
+        int       liable   = -1;    // 責任払いをした席（無ければ -1）
     };
 
     //-------------------------------------------------------------
@@ -96,6 +106,8 @@ namespace Mahjong {
         std::vector<WinRecord>        wins;
         std::array<int, kMaxPlayers>  deltas{};
         std::array<bool, kMaxPlayers> tenpai{};
+        std::array<bool, kMaxPlayers> nagashi{};    // 流し満貫になった席
+        AbortReason                   abort = AbortReason::NineTerminals;    // kind が AbortiveDraw のとき
         bool                          dealerContinues = false;
         int                           depositsLeft    = 0;    // 次局へ持ち越す供託（本数）
     };

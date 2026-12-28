@@ -19,6 +19,9 @@ namespace Mahjong::Game {
     int PartnerGain(int rank);
     //! 同じ卓で打った相手が増える量
     int RivalGain();
+    //! 一局戦で増える量（自分のキャラ、相手）
+    inline constexpr int kSingleRoundGain      = 2;
+    inline constexpr int kSingleRoundRivalGain = 1;
 
     struct Bond {
         int      points = 0;

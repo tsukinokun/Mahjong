@@ -27,6 +27,8 @@ namespace Mahjong::UI {
         void ShowOwnFace(Face face, float seconds);
         //! activeSeat = 今動いている席（-1 なら無し）
         void Refresh(const Match& match, const Round& round, int activeSeat);
+        //! 次の Refresh では、数字の数え上げなどの動きを付けない（場面を飛んだとき）
+        void SkipMotion() { m_first = true; }
         //! 毎フレーム呼ぶ（数字の数え上げ）
         void Update(float deltaTime);
 
@@ -40,6 +42,7 @@ namespace Mahjong::UI {
             Tsukino::ECS::Entity nameText{entt::null};
             Tsukino::ECS::Entity scoreText{entt::null};
             Soft                 star;           // リーチ
+            Soft                 wareme;         // 割れ目
             Tsukino::ECS::Entity turnMark{entt::null};    // 手番のきらきら（node）
             Tsukino::ECS::Entity delta{entt::null};       // 増減の数字
             CountUp              score;

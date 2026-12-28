@@ -22,11 +22,13 @@ namespace Mahjong {
         }
         Tsukino::Core::Math::Random random(seed);
         random.Shuffle(m_tiles);
-        m_liveEnd = DeadWallStart();
+        m_liveEnd      = DeadWallStart();
+        m_doraRevealed = rules.initialDora;
     }
 
-    Wall::Wall(std::vector<Tile> tiles)
-        : m_tiles(std::move(tiles)) {
+    Wall::Wall(std::vector<Tile> tiles, int initialDora)
+        : m_tiles(std::move(tiles))
+        , m_doraRevealed(initialDora) {
         m_liveEnd = DeadWallStart();
     }
 

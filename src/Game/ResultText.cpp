@@ -51,6 +51,7 @@ namespace Mahjong::Game {
                         text += " " + ToNotation(m.tiles);
                     }
                     text += "] " + DescribeYaku(w.result) + " " + DescribePoints(w.result, w.received);
+                    text += w.liable >= 0 ? " 責任払い:席" + std::to_string(w.liable) : "";
                 }
                 return text;
             }
@@ -63,9 +64,13 @@ namespace Mahjong::Game {
                         any = true;
                     }
                 }
-                return any ? text : text + " なし";
+                text += any ? "" : " なし";
+                for(int seat = 0; seat < round.PlayerCount(); ++seat) {
+                    text += r.nagashi[seat] ? " 流し満貫:席" + std::to_string(seat) : "";
+                }
+                return text;
             }
-            default: return "九種九牌";
+            default: return AbortName(r.abort);
         }
     }
 }    // namespace Mahjong::Game

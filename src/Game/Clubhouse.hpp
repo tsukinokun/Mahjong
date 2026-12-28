@@ -60,7 +60,7 @@ namespace Mahjong::Game {
         //! 半荘のおみやげを受け取り、お願いを新しくする
         //! away は、まだ来ていない子（その子のお願いは出さない）
         MatchReward Receive(const MatchTally& tally, std::uint64_t seed, const std::set<std::string>& away = {});
-        //! 挑戦状の半荘のおみやげを受け取る（お願いは、そのまま残る）
+        //! 挑戦状の半荘と、一局戦のおみやげを受け取る（お願いは、そのまま残る）
         MatchReward ReceiveChallenge(const MatchTally& tally);
         //! これまでに和了った役満の名前
         const std::set<std::string>& Keepsakes() const { return m_keepsakes; }

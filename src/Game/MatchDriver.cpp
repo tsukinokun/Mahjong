@@ -18,6 +18,7 @@ namespace Mahjong::Game {
         , m_presenter(presenter) {
         m_tally.SetStart(rules.startingBonus);
         m_tally.SetTable(rules.playerCount, rules.startingPoints);
+        m_tally.SetFormat(rules.singleRound, rules.IsSpecial());
         for(int seat = 0; seat < rules.playerCount; ++seat) {
             // 人の席の CPU は、おまかせ（SuggestForHuman）のときだけ使う
             m_cpus.emplace_back(profiles.at(seat), seed * 131 + static_cast<std::uint64_t>(seat));
@@ -74,7 +75,15 @@ namespace Mahjong::Game {
         if(!IsWaitingForHuman() || action.seat != m_humanSeat) {
             return false;
         }
-        return m_match.CurrentRound().Submit(action);
+        return Submit(action);
+    }
+
+    bool MatchDriver::Submit(const Action& action) {
+        if(!m_match.CurrentRound().Submit(action)) {
+            return false;
+        }
+        m_actions.push_back(action);
+        return true;
     }
 
     void MatchDriver::Update(float deltaTime) {
@@ -103,7 +112,8 @@ namespace Mahjong::Game {
                 Round& round = m_match.CurrentRound();
                 if(round.IsFinished()) {
                     m_tally.AddRound(round.Result(), m_humanSeat, m_humanSeat >= 0 && round.Player(m_humanSeat).riichi);
-                    m_wait      = m_presenter.PresentRoundEnd(m_match, round) / m_speed;
+                    m_page      = 0;
+                    m_wait      = m_presenter.PresentRoundEnd(m_match, round, m_page) / m_speed;
                     m_state     = State::RoundEnd;
                     m_confirmed = false;
                     return;
@@ -131,7 +141,7 @@ namespace Mahjong::Game {
                     if(legal.empty()) {
                         continue;
                     }
-                    round.Submit(m_cpus[seat].Decide(round, seat, legal));
+                    Submit(m_cpus[seat].Decide(round, seat, legal));
                     if(round.IsFinished()) {
                         break;
                     }
@@ -141,6 +151,12 @@ namespace Mahjong::Game {
 
             case State::RoundEnd:
                 if(IsWaitingForConfirm()) {
+                    return;
+                }
+                if(m_page + 1 < static_cast<int>(m_match.CurrentRound().Result().wins.size())) {
+                    ++m_page;
+                    m_wait      = m_presenter.PresentRoundEnd(m_match, m_match.CurrentRound(), m_page) / m_speed;
+                    m_confirmed = false;
                     return;
                 }
                 m_match.FinishRound();

@@ -10,6 +10,7 @@
 #include "Game/Friendship.hpp"
 #include "Game/Records.hpp"
 #include "Scenes/ChallengeScene.hpp"
+#include "Scenes/ReplayScene.hpp"
 #include "Scenes/TitleScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
@@ -25,6 +26,7 @@
 #include <Tsukino/Renderer/Renderer.hpp>
 
 #include <algorithm>
+#include <ctime>
 
 using namespace Tsukino::EngineIntegration;
 
@@ -43,18 +45,26 @@ namespace Mahjong::Scenes {
             records.Adopt(club.Keepsakes());
             return Game::MetAchievements({records, club, Game::FriendshipBook::Load()});
         }
+        std::string Now() {
+            const std::time_t now = std::time(nullptr);
+            std::tm           local{};
+            localtime_s(&local, &now);
+            char text[32];
+            std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M", &local);
+            return text;
+        }
     }    // namespace
 
-    void GameScene::BuildRoom() {
+    Tsukino::ECS::Entity BuildMatchRoom(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club, View::ClubRoom& room) {
         // 自家（席0）の目線。向かいと左右のキャラの頭まで入るように引く
-        m_camera = AddCamera(m_scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
-        m_scene.GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::CameraComponent>(m_camera).fov = View::Eye::Fov;
-        View::AddRoomLight(m_scene, hlslpp::float3(0.3f, -1.0f, 0.45f));
-        GetEngineContext(m_scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
+        const auto camera = AddCamera(scene, hlslpp::float3(0.0f, View::Eye::Y, View::Eye::Z), hlslpp::float3(0.0f, View::Eye::TargetY, 0.0f));
+        scene.GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::CameraComponent>(camera).fov = View::Eye::Fov;
+        View::AddRoomLight(scene, hlslpp::float3(0.3f, -1.0f, 0.45f));
+        GetEngineContext(scene).renderer->SetClearColor(0.05f, 0.05f, 0.07f, 1.0f);
 
         // 飾った「もふもふ荘」がそのまま対局の会場になる
-        m_club = Game::Clubhouse::Load();
-        m_room.Build(m_scene, m_club, View::ClubRoom::Layout::Match);
+        room.Build(scene, club, View::ClubRoom::Layout::Match);
+        return camera;
     }
 
     void GameScene::OnInitialize(EngineAPI&) {
@@ -63,7 +73,8 @@ namespace Mahjong::Scenes {
         AddUICamera(m_scene, hlslpp::float2(1280, 720));
         m_rules     = m_settings.rules;
         m_challenge = Game::FindChallenge(m_settings.challenge);
-        BuildRoom();
+        m_club      = Game::Clubhouse::Load();
+        m_camera    = BuildMatchRoom(m_scene, m_club, m_room);
 
         m_presenter.Initialize(m_scene, m_rules.playerCount, m_settings.humanSeat);
         // 選んだ顔ぶれを席の順に並べる（打ち方と見た目は同じ番号）
@@ -98,13 +109,16 @@ namespace Mahjong::Scenes {
             m_request       = UI::MakeChallengeCard(m_scene, *m_challenge, hlslpp::float2(1066, 36), 20);
             m_challengeText = UI::ChallengeProgress(*m_challenge, m_driver->Tally());
             m_presenter.Result().SetExitLabel("けいじばんへ");
-        } else if(m_settings.humanSeat >= 0) {
+        } else if(m_settings.humanSeat >= 0 && !m_rules.singleRound) {    // 一局戦では、お願いは進まない
             m_request = UI::MakeRequestCard(m_scene, m_club.CurrentRequest(), hlslpp::float2(1114, 36), false, 20);
         }
         m_input.Initialize(m_scene, m_camera, &m_presenter.Sounds());
         m_input.SetAutoPlay(m_settings.autoHuman);
         if(m_settings.humanSeat >= 0) {
             m_input.SetAssist(m_settings.assist, seated.at(m_settings.humanSeat).id, [this](const std::string& text) { m_presenter.Advise(text); });
+        }
+        if(m_settings.humanSeat >= 0) {
+            m_help.Initialize(m_scene, m_rules.playerCount, &m_presenter.Sounds());
         }
         m_rivers.Initialize(m_scene, seated, m_settings.humanSeat, &m_presenter.Sounds());
         m_leave.Initialize(m_scene, m_settings.humanSeat >= 0 && m_settings.keepBond, &m_presenter.Sounds());
@@ -143,6 +157,15 @@ namespace Mahjong::Scenes {
             return;
         }
 
+        if(m_presenter.Result().ReviewClicked()) {
+            m_presenter.Sounds().Play(View::Sfx::Button, 0.6f);
+            if(auto review = Game::MakeReview(m_kifu.kifu)) {
+                api.ChangeScene(std::make_unique<ReplayScene>(std::move(m_kifu), std::move(*review), false));
+                return;
+            }
+            Tsukino::Core::Log::Warn("GameScene: the match could not be replayed");
+        }
+
         // 結果画面のボタン（次へ／タイトルへ）。Space は、演出の途中なら飛ばし、出そろっていれば押す
         bool next = m_presenter.Result().ButtonClicked();
         if(m_settings.humanSeat >= 0 && pressed(Tsukino::Input::KeyCode::Space)) {
@@ -166,6 +189,10 @@ namespace Mahjong::Scenes {
             }
         }
         m_input.SetKeysEnabled(!m_rivers.IsOpen());
+        if(m_settings.humanSeat >= 0 && !m_driver->IsFinished()) {
+            m_help.Update(m_driver->GetMatch().RoundsPlayed(), !m_rivers.IsOpen());
+            m_input.SetAutoHelp(m_help.State());
+        }
         m_input.Update(*m_driver, m_presenter.Table());
         m_driver->Update(deltaTime);
         // 捨て牌の一覧。鳴きやロンを選ぶ場面になったら1度閉じて、ボタンを見落とさないようにする（開き直すのは自由）
@@ -181,6 +208,7 @@ namespace Mahjong::Scenes {
             GrowFriendship();
             BringSouvenirs();
             TellAchievements();
+            KeepKifu();
         }
         RefreshRequest();
     }
@@ -198,10 +226,10 @@ namespace Mahjong::Scenes {
         bool        up   = false;
         for(const Standing& s : m_driver->GetMatch().Standings()) {
             if(s.seat == m_settings.humanSeat) {
-                gain = Game::PartnerGain(s.rank);
+                gain = m_rules.singleRound ? Game::kSingleRoundGain : Game::PartnerGain(s.rank);
                 up   = book.Add(self.id, gain);
             } else {
-                book.Add(all.at(m_settings.cast[s.seat]).id, Game::RivalGain());
+                book.Add(all.at(m_settings.cast[s.seat]).id, m_rules.singleRound ? Game::kSingleRoundRivalGain : Game::RivalGain());
             }
         }
         if(!book.Save()) {
@@ -217,7 +245,7 @@ namespace Mahjong::Scenes {
         }
         auto                 records = Game::Records::Load();
         const Game::Request& request = m_club.CurrentRequest();
-        Game::MatchReward    reward  = m_challenge != nullptr ? m_club.ReceiveChallenge(m_driver->Tally()) : m_club.Receive(m_driver->Tally(), m_settings.seed, m_awayBefore);
+        Game::MatchReward    reward  = m_challenge != nullptr || m_rules.singleRound ? m_club.ReceiveChallenge(m_driver->Tally()) : m_club.Receive(m_driver->Tally(), m_settings.seed, m_awayBefore);
         records.Add(m_driver->Tally(), reward.requestMet);
         if(m_challenge != nullptr) {
             SettleChallenge(records, reward);
@@ -234,8 +262,8 @@ namespace Mahjong::Scenes {
             text += std::string(" ") + Game::MaterialId(static_cast<Game::Material>(i)) + "+" + std::to_string(reward.materials[i]);
         }
         Tsukino::Core::Log::Info(text + " / request " + request.id + (reward.requestMet ? " met" : " not met") + ", next " + m_club.CurrentRequest().id);
-        m_presenter.Result().ShowSouvenir(reward.materials, "この半荘のおみやげ");
-        if(m_challenge == nullptr) {
+        m_presenter.Result().ShowSouvenir(reward.materials, m_rules.singleRound ? "この局のおみやげ" : "この半荘のおみやげ");
+        if(m_challenge == nullptr && !m_rules.singleRound) {
             m_presenter.Result().ShowRequest(request, reward.requestMet);
         }
 
@@ -268,6 +296,31 @@ namespace Mahjong::Scenes {
         m_presenter.Result().ShowAchievements(names);
     }
 
+    void GameScene::KeepKifu() {
+        if(m_settings.humanSeat < 0 || !m_settings.keepBond) {
+            return;
+        }
+        Game::Kifu& kifu = m_kifu.kifu;
+        kifu.rules       = m_rules;
+        kifu.seed        = m_settings.seed;
+        kifu.cast        = m_settings.cast;
+        kifu.humanSeat   = m_settings.humanSeat;
+        kifu.date        = Now();
+        kifu.challenge   = m_settings.challenge;
+        kifu.actions     = m_driver->Actions();
+        for(const Standing& s : m_driver->GetMatch().Standings()) {
+            kifu.points[s.seat] = s.points;
+            kifu.rank           = s.seat == m_settings.humanSeat ? s.rank : kifu.rank;
+        }
+        m_kifu.path = Game::StoreKifu(kifu);
+        if(m_kifu.path.empty()) {
+            Tsukino::Core::Log::Warn("GameScene: could not save the kifu");
+        } else {
+            Tsukino::Core::Log::Info("Kifu: saved " + m_kifu.path + " (" + std::to_string(kifu.actions.size()) + " actions)");
+        }
+        m_presenter.Result().ShowReviewButton();
+    }
+
     void GameScene::SettleChallenge(Game::Records& records, Game::MatchReward& reward) {
         const auto  result = Game::SettleChallenge(*m_challenge, m_driver->Tally(), records, m_club);
         std::string text   = "「" + m_challenge->title + "」　";
@@ -298,7 +351,7 @@ namespace Mahjong::Scenes {
             return;
         }
         // 終局の後は、もう次のお願いに替わっている
-        if(m_settings.humanSeat < 0 || m_requestMet || m_driver->IsFinished() || !m_club.CurrentRequest().met(m_driver->Tally())) {
+        if(m_settings.humanSeat < 0 || m_rules.singleRound || m_requestMet || m_driver->IsFinished() || !m_club.CurrentRequest().met(m_driver->Tally())) {
             return;
         }
         m_requestMet = true;

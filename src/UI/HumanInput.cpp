@@ -62,6 +62,9 @@ namespace Mahjong::UI {
         constexpr int   kWaitPerRow = 4;        // これより多い待ちは段を分ける
         constexpr float kWaitRowH   = 74.0f;
 
+        // 便利ボタンで打つまでの間（ツモった牌やボタンが見えるように）
+        constexpr int kHelpFrames = 18;
+
         //! "456s" の形（数牌3枚、赤は 0）
         std::string RunNotation(std::vector<Tile> tiles) {
             std::sort(tiles.begin(), tiles.end(), [](const Tile& a, const Tile& b) { return a.type < b.type; });
@@ -378,6 +381,8 @@ namespace Mahjong::UI {
 
     void HumanInput::Activate(Game::MatchDriver& driver, View::TableView& table) {
         const std::vector<Action> legal = driver.HumanLegalActions();
+        m_legal      = legal;
+        m_helpFrames = 0;
         m_active     = true;
         m_riichiMode = false;
         m_lastHover  = -1;
@@ -698,6 +703,22 @@ namespace Mahjong::UI {
         }
     }
 
+    bool HumanInput::HelpStep(Game::MatchDriver& driver, View::TableView& table) {
+        const Round* round = driver.GetMatch().CurrentRoundPtr();
+        const auto   pick  = round != nullptr ? Game::PickAutoHelp(m_help, m_legal, round->DrawnTile()) : std::nullopt;
+        if(!pick) {
+            m_helpFrames = 0;
+            return false;
+        }
+        if(++m_helpFrames < kHelpFrames) {
+            return false;
+        }
+        Tsukino::Core::Log::Info(std::string("UI: help did ") + ActionName(pick->type));
+        const Action action = *pick;
+        Submit(driver, table, action, Game::HumanChoices{m_discards, m_riichiDiscards, m_buttonActions}.ButtonOf(action));
+        return true;
+    }
+
     bool HumanInput::AutoStep(Game::MatchDriver& driver, View::TableView& table) {
         if(!m_autoPlay) {
             return false;
@@ -776,6 +797,14 @@ namespace Mahjong::UI {
             return;
         }
         if(!m_active) {
+            // 鳴かないなら、ボタンを出さずにスキップする
+            const auto pick = Game::PickAutoHelp(m_help, driver.HumanLegalActions(), Tile{});
+            if(pick && pick->type == ActionType::Pass) {
+                if(!driver.SubmitHuman(*pick)) {
+                    Tsukino::Core::Log::Warn("UI: the round refused a skip");
+                }
+                return;
+            }
             Activate(driver, table);
             // リーチ中などで、ツモ切りしか選べないなら自動で打つ
             if(m_buttonActions.empty() && m_discards.size() == 1) {
@@ -793,7 +822,7 @@ namespace Mahjong::UI {
             }
             ShowAdvice(driver);
         }
-        if(AutoStep(driver, table)) {
+        if(HelpStep(driver, table) || AutoStep(driver, table)) {
             return;
         }
 

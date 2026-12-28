@@ -30,7 +30,7 @@ namespace Mahjong::Character {
         std::vector<Speech> OnEvent(const Event& e, const Round& round);
 
         //! 局の結果に添える、和了した人のひとこと（流局なら空）
-        std::string WinnerQuote(const Round& round);
+        std::string WinnerQuote(const Round& round, int index = 0);
         //! 最終順位に添える、トップの人のひとこと
         std::string ChampionQuote(const Match& match);
 

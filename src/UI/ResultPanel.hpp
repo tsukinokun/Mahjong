@@ -24,8 +24,8 @@ namespace Mahjong::UI {
         void Initialize(Tsukino::ECS::Scene& scene, const View::SoundBank* sounds);
 
         //! quote は和了した人・トップの人のひとこと（空なら出さない）
-        //! 局の結果。showButton なら「次へ」を出す
-        void ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote);
+        //! 局の結果。showButton なら「次へ」を出す。winIndex は見せる和了（ダブロンのとき 1 以上もある）
+        void ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote, int winIndex = 0);
         //! 最終順位と「タイトルへ」
         void ShowStandings(const Match& match, const std::vector<std::string>& names, const std::string& quote);
         //! 最終順位に、自分のキャラとの仲良し度の札を足す（ShowStandings のすぐ後に呼ぶ）
@@ -42,6 +42,9 @@ namespace Mahjong::UI {
         void ShowChallenge(const std::string& text, bool met);
         //! 最終順位のボタンの文字（はじめは「タイトルへ」）
         void SetExitLabel(const std::string& text) { m_exitLabel = text; }
+        //! 最終順位に「ふりかえる」のボタンを足す（ShowStandings の後に呼ぶ）
+        void ShowReviewButton();
+        bool ReviewClicked() const;
         void Hide();
         //! 毎フレーム呼ぶ（順に出す演出・数え上げ）
         void Update(float deltaTime);
@@ -137,6 +140,8 @@ namespace Mahjong::UI {
         std::array<Card, kMaxPlayers> m_cards{};
         SparkleBurst                  m_burst;
         SoftButton                    m_button;
+        SoftButton                    m_review;
+        bool                          m_showReview = false;
 
         std::vector<Step> m_steps;
         std::size_t       m_next = 0;

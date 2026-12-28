@@ -2,6 +2,7 @@
 //! @file    MatchDriverTests.cpp
 //! @brief   人が画面の操作だけで半荘を打ち切れるかのテスト
 //-------------------------------------------------------------
+#include "Game/AutoHelp.hpp"
 #include "Game/HumanChoices.hpp"
 #include "Game/MatchDriver.hpp"
 #include "TestHelpers.hpp"
@@ -20,7 +21,7 @@ namespace {
     public:
         void  BeginRound(const Match&, const Round&) override {}
         float Present(const Match&, const Round&, const Event&) override { return 0.0f; }
-        float PresentRoundEnd(const Match&, const Round&) override { return 0.0f; }
+        float PresentRoundEnd(const Match&, const Round&, int) override { return 0.0f; }
         void  PresentMatchEnd(const Match&) override { ++ends; }
         int   ends = 0;
     };
@@ -89,6 +90,60 @@ TEST(HumanPlay_ButtonsAlwaysWork3) { PlayByButtons(3); }
 TEST(HumanPlay_ButtonsAlwaysWork4) { PlayByButtons(4); }
 TEST(HumanPlay_ThreePlayers1) { PlayByButtons(1, 3); }
 TEST(HumanPlay_ThreePlayers2) { PlayByButtons(2, 3); }
+
+namespace {
+    //! 便利ボタンを全部入れたまま半荘を打つ。止まった場面（リーチ・カン・鳴いた後）だけ人が選ぶ
+    void PlayWithHelp(int players) {
+        RuleConfig rules     = players == 3 ? RuleConfig::ThreePlayers() : RuleConfig{};
+        rules.roundWindCount = 1;
+        const Game::AutoHelp help{true, true, true, true};
+        InstantPresenter     presenter;
+        const auto           styles = AI::DefaultProfiles();
+        Game::MatchDriver    driver(rules, 21, 0, {styles[0], styles[1], styles[2], styles[3]}, presenter);
+        int helped = 0, stopped = 0, updates = 0, refused = 0;
+        while(!driver.IsFinished() && refused == 0 && ++updates < 200000) {
+            driver.Update(1.0f);
+            if(driver.IsWaitingForConfirm()) {
+                driver.Confirm();
+            }
+            if(!driver.IsWaitingForHuman()) {
+                continue;
+            }
+            const auto legal = driver.HumanLegalActions();
+            const auto pick  = Game::PickAutoHelp(help, legal, driver.GetMatch().CurrentRoundPtr()->DrawnTile());
+            CHECK(pick || FindAction(legal, ActionType::Pass) == nullptr);    // 返事は必ず代わりに決まる
+            pick ? ++helped : ++stopped;
+            refused += driver.SubmitHuman(pick ? *pick : driver.SuggestForHuman()) ? 0 : 1;
+        }
+        CHECK(refused == 0 && driver.IsFinished() && helped > 20);
+        std::printf("    %d players: helped %d, stopped %d\n", players, helped, stopped);
+    }
+}    // namespace
+
+TEST(AutoHelp_FourPlayers) { PlayWithHelp(4); }
+TEST(AutoHelp_ThreePlayers) { PlayWithHelp(3); }
+
+TEST(AutoHelp_StopsForChoices) {
+    const Tile   drawn = MakeTile(4, false), other = MakeTile(40, false);
+    const Action cut{ActionType::Discard, 0, drawn, {}}, keep{ActionType::Discard, 0, other, {}}, pass{ActionType::Pass, 0, {}, {}};
+    const Action ron{ActionType::Ron, 0, other, {}}, tsumo{ActionType::Tsumo, 0, drawn, {}}, riichi{ActionType::Riichi, 0, other, {}}, pon{ActionType::Pon, 0, other, {}};
+    const Action kita{ActionType::Kita, 0, other, {}};
+    const auto   type = [](const std::optional<Action>& a) { return a ? static_cast<int>(a->type) : -1; };
+    const Game::AutoHelp none, win{true}, noCall{false, true}, giri{false, false, true}, north{false, false, false, true};
+    CHECK(!Game::PickAutoHelp(none, {cut, keep}, drawn) && !Game::PickAutoHelp(none, {pon, pass}, {}));
+    CHECK(type(Game::PickAutoHelp(win, {ron, pon, pass}, {})) == static_cast<int>(ActionType::Ron));
+    CHECK(type(Game::PickAutoHelp(win, {tsumo, cut, keep}, drawn)) == static_cast<int>(ActionType::Tsumo));
+    CHECK(!Game::PickAutoHelp(win, {pon, pass}, {}));
+    CHECK(type(Game::PickAutoHelp(noCall, {pon, pass}, {})) == static_cast<int>(ActionType::Pass));
+    CHECK(!Game::PickAutoHelp(noCall, {ron, pon, pass}, {}));    // ロンは見逃さない
+    CHECK(!Game::PickAutoHelp(noCall, {cut, keep}, drawn));
+    const auto discard = Game::PickAutoHelp(giri, {keep, cut}, drawn);
+    CHECK(discard && discard->tile == drawn);
+    CHECK(!Game::PickAutoHelp(giri, {keep, cut, riichi}, drawn));
+    CHECK(!Game::PickAutoHelp(giri, {tsumo, keep, cut}, drawn));
+    CHECK(!Game::PickAutoHelp(giri, {keep}, {}));    // 鳴いた後は自分で選ぶ
+    CHECK(type(Game::PickAutoHelp(north, {kita, cut, keep}, drawn)) == static_cast<int>(ActionType::Kita));
+}
 
 TEST(HumanChoices_ManyCallsKeepSkip) {
     // 赤の有無で、チー5通り・ポン・ロンなどが一度に並ぶ手。スキップは必ず最後に残る

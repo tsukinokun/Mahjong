@@ -27,4 +27,6 @@ namespace Mahjong::View {
 
     //! 今の位置から target へ動かす（duration が 0 ならすぐ置く）
     void MoveTo(Tsukino::ECS::Scene& scene, Tsukino::ECS::Entity entity, const Pose& target, float duration, float delay = 0.0f, float arc = 0.0f);
+    //! 動いている途中の物を、すべて終わりの位置へすぐ置く
+    void FinishMotions(Tsukino::ECS::Scene& scene);
 }    // namespace Mahjong::View

@@ -120,6 +120,9 @@ namespace Mahjong::UI {
         m_button = MakeSoftButton(scene, Skin::Pill, "次へ", hlslpp::float2(0, 272), hlslpp::float2(210, 62), Theme::Mint(), body, kSort + 14, 0.75f);
         Motion::Idle(registry, m_button.soft.body, Motion::Bouncy(), 2030);
 
+        m_review = MakeSoftButton(scene, Skin::Pill, "ふりかえる", hlslpp::float2(-372, -240), hlslpp::float2(186, 56), Theme::Lavender(), body, kSort + 14, 0.6f);
+        Motion::Idle(registry, m_review.soft.body, Motion::Bouncy(), 2036);
+
         m_friend     = MakeSoft(scene, Skin::Pill, hlslpp::float2(-290, 272), hlslpp::float2(336, 58), Theme::Sakura(), body, kSort + 4);
         m_friendText = MakeLabel(scene, "", hlslpp::float2(28, -2), hlslpp::float2(270, 54), 0.5f, m_friend.body, kSort + 7);
         Motion::Idle(registry, m_friend.body, Motion::Bouncy(), 2031);
@@ -242,6 +245,8 @@ namespace Mahjong::UI {
             Motion::Hide(registry, card.crown.body);
         }
         Motion::Hide(registry, m_button.soft.body);
+        Motion::Hide(registry, m_review.soft.body);
+        m_showReview = false;
     }
 
     void ResultPanel::Pop(Tsukino::ECS::Entity node, Tsukino::ECS::Entity body, float bump) {
@@ -335,7 +340,7 @@ namespace Mahjong::UI {
     //-------------------------------------------------------------
     // 局の結果
     //-------------------------------------------------------------
-    void ResultPanel::ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote) {
+    void ResultPanel::ShowRound(const Match& match, const Round& round, const std::vector<std::string>& names, bool showButton, const std::string& quote, int winIndex) {
         Begin();
         m_showButton       = showButton;
         auto&              registry = m_scene->GetRegistry();
@@ -343,11 +348,12 @@ namespace Mahjong::UI {
         const bool         win      = r.kind == RoundEndKind::Ron || r.kind == RoundEndKind::Tsumo;
         float              t        = 0.15f;
 
-        if(win && !r.wins.empty()) {
-            const WinRecord& w = r.wins.front();
+        if(win && winIndex < static_cast<int>(r.wins.size())) {
+            const WinRecord& w = r.wins[static_cast<std::size_t>(winIndex)];
             SetText(*m_scene, m_headerText, names[w.seat] + (r.kind == RoundEndKind::Tsumo ? "  ツモ！" : "  ロン！"));
             SetSoftColor(*m_scene, m_header, Theme::SeatColor(w.seat));
-            SetText(*m_scene, m_subText, match.RoundName() + (r.kind == RoundEndKind::Ron ? "    " + names[w.fromSeat] + " から" : ""));
+            SetText(*m_scene, m_subText, match.RoundName() + (r.kind == RoundEndKind::Ron ? "    " + names[w.fromSeat] + " から" : "") +
+                                            (r.wins.size() > 1 ? "    " + std::to_string(winIndex + 1) + "人目" : "") + (w.liable >= 0 ? "    責任払い " + names[w.liable] : ""));
             At(t, [this]() {
                 Pop(m_header.node, m_header.body);
                 Pop(entt::null, m_subText);
@@ -475,7 +481,7 @@ namespace Mahjong::UI {
             t += 0.5f;
         } else {
             const bool exhaustive = r.kind == RoundEndKind::ExhaustiveDraw;
-            SetText(*m_scene, m_headerText, exhaustive ? "流局" : "九種九牌");
+            SetText(*m_scene, m_headerText, exhaustive ? "流局" : AbortName(r.abort));
             SetSoftColor(*m_scene, m_header, Theme::Lavender());
             SetText(*m_scene, m_subText, match.RoundName());
             std::string message;
@@ -486,9 +492,13 @@ namespace Mahjong::UI {
                         tenpai += (tenpai.empty() ? "" : "、") + names[seat];
                     }
                 }
-                message = tenpai.empty() ? "みんなノーテン" : "テンパイ: " + tenpai;
+                std::string nagashi;
+                for(int seat = 0; seat < round.PlayerCount(); ++seat) {
+                    nagashi += r.nagashi[seat] ? (nagashi.empty() ? "" : "、") + names[seat] : "";
+                }
+                message = !nagashi.empty() ? "流し満貫: " + nagashi : tenpai.empty() ? "みんなノーテン" : "テンパイ: " + tenpai;
             } else {
-                message = "途中流局";
+                message = "途中流局（この局は打ち直し）";
             }
             SetText(*m_scene, m_message, message);
             At(t, [this]() {
@@ -670,6 +680,13 @@ namespace Mahjong::UI {
         SetSoftColor(*m_scene, m_request, met ? Theme::Mint() : Theme::Milk());
         At(m_steps.empty() ? 0.0f : m_steps.back().at, [this, met]() { Pop(m_request.node, m_request.body, met ? 0.2f : 0.0f); });
     }
+
+    void ResultPanel::ShowReviewButton() {
+        m_showReview = true;
+        At(m_steps.empty() ? 0.0f : m_steps.back().at, [this]() { Pop(m_review.soft.node, m_review.soft.body); });
+    }
+
+    bool ResultPanel::ReviewClicked() const { return m_showReview && ButtonReady() && Clicked(*m_scene, m_review.soft.body); }
 
     void ResultPanel::Hide() {
         if(m_scene == nullptr) {

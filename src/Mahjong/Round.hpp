@@ -31,6 +31,7 @@ namespace Mahjong {
         int                          deposits    = 0;    // 持ち越しの供託（本数）
         std::array<int, kMaxPlayers> scores{};
         std::uint64_t                seed = 0;
+        int                          wareme = -1;        // 割れ目の席（-1 = 無し）
         std::vector<Tile>            presetTiles;        // 空でなければ山をこの並びにする（テスト・リプレイ用）
     };
 
@@ -45,6 +46,8 @@ namespace Mahjong {
         bool                   ippatsu         = false;
         bool                   tempFuriten     = false;    // 見逃し（自分の次の打牌まで）
         bool                   riichiFuriten   = false;    // リーチ後の見逃し（局の終わりまで）
+        int                    liableDragons   = -1;       // 三元牌の3つめを鳴かせた席（大三元の責任払い）
+        int                    liableWinds     = -1;       // 風牌の4つめを鳴かせた席（大四喜の責任払い）
         bool                   hasDiscarded    = false;    // 1枚目を捨てたか（ダブリー・天和・地和・九種九牌の判定）
     };
 
@@ -113,7 +116,11 @@ namespace Mahjong {
         void ApplySelfAction(const Action& action);
         void FinishWins(const std::vector<int>& winners, bool tsumo, int fromSeat, const Tile& tile, bool chankan);
         void FinishExhaustiveDraw();
-        void FinishAbortiveDraw();
+        void FinishAbortiveDraw(AbortReason reason);
+        //! 打牌が通ったあとの途中流局になるか
+        std::optional<AbortReason> CheckAbort() const;
+        //! 和了の点を動かし、和了した人が受け取る点を返す。liable に責任払いの席を入れる
+        int  PayWin(const WinResult& result, int seat, bool tsumo, int fromSeat, int honba, int& liable);
         void Finish(RoundEndKind kind, bool dealerContinues);
 
         RuleConfig               m_rules;

@@ -37,8 +37,15 @@ namespace Mahjong::View {
 
         void  BeginRound(const Match& match, const Round& round) override;
         float Present(const Match& match, const Round& round, const Event& e) override;
-        float PresentRoundEnd(const Match& match, const Round& round) override;
+        float PresentRoundEnd(const Match& match, const Round& round, int page) override;
         void  PresentMatchEnd(const Match& match) override;
+
+        //! 牌譜の再生にする（ひとりごとと、おみやげの札を出さない）
+        void SetReplay() { m_replay = true; }
+        //! 場面を飛ぶ間は、牌だけを並べて、音・掛け声・表情を出さない。終わったら Settle を呼ぶ
+        void SetQuiet(bool on) { m_quiet = on; }
+        //! 牌を終わりの位置へ置き、点などを今の場面に合わせる
+        void Settle(const Match& match, const Round& round);
 
         //! 手前の子が助言を話す（空なら消す）。次の助言か、ほかのセリフまで出しておく
         void Advise(const std::string& text);
@@ -71,6 +78,8 @@ namespace Mahjong::View {
         std::vector<Character::TellKind>            m_tellKinds;    // 添字は席
         Character::TellDice                         m_tellDice;
         bool                                        m_tells = false;
+        bool                                        m_replay = false;
+        bool                                        m_quiet  = false;
         Character::Dialogue                         m_dialogue;
         std::vector<Character::Speech>              m_speeches;    // これから話すもの（delay が残り秒数）
         std::vector<UI::SpeechBubble>               m_bubbles;     // 添字は席

@@ -31,6 +31,8 @@ namespace Mahjong::View {
         float Animate(const Event& e, const Round& round);
         //! 手牌を倒して見せる（和了・聴牌）
         void RevealHand(int seat, float duration);
+        //! 手前のほかの席の手牌も、倒して見せておく（牌譜の再生）
+        void SetShowAll(bool on);
 
         const TableLayout& Layout() const { return m_layout; }
         //! 牌の実体（牌のクリック判定などに使う）
@@ -84,6 +86,7 @@ namespace Mahjong::View {
         int                                                    m_dealer   = 0;
         std::array<SeatView, kMaxPlayers>                      m_seats;
         std::array<int, kMaxPlayers>                           m_hover{-1, -1, -1, -1};
+        bool                                                   m_showAll = false;
         Tile                                                   m_lastDiscard{};
     };
 }    // namespace Mahjong::View

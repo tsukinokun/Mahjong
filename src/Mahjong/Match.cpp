@@ -41,12 +41,16 @@ namespace Mahjong {
         setup.deposits    = m_deposits;
         setup.scores      = m_scores;
         setup.seed        = MixSeed(m_seed, m_roundCounter);
+        // 割れ目の席は、局の種だけで決まる（実際のサイコロの代わり）
+        setup.wareme      = m_rules.wareme ? static_cast<int>(MixSeed(setup.seed, 7) % static_cast<std::uint64_t>(PlayerCount())) : -1;
         m_round           = std::make_unique<Round>(m_rules, setup);
         m_round->Start();
         ++m_roundCounter;
     }
 
-    bool Match::IsLastRound() const { return m_roundWind == m_rules.roundWindCount - 1 && m_dealer == PlayerCount() - 1; }
+    bool Match::CanEndHere() const {
+        return m_roundWind >= m_rules.roundWindCount || (m_roundWind == m_rules.roundWindCount - 1 && m_dealer == PlayerCount() - 1);
+    }
 
     void Match::FinishRound() {
         const RoundResult& result = m_round->Result();
@@ -62,20 +66,26 @@ namespace Mahjong {
         }
 
         const bool drawn = result.kind == RoundEndKind::ExhaustiveDraw || result.kind == RoundEndKind::AbortiveDraw;
-        if(IsLastRound()) {
-            if(!result.dealerContinues) {
+        if(m_rules.singleRound && result.kind != RoundEndKind::AbortiveDraw) {
+            m_finished = true;
+            return;
+        }
+        if(CanEndHere()) {
+            // 延長ありなら、返しの点に届いた人がいるときだけ終わる
+            const auto reached = [&](int score) { return !m_rules.extraWind || score >= m_rules.returnPoints; };
+            if(!result.dealerContinues && std::any_of(m_scores.begin(), m_scores.begin() + n, reached)) {
                 m_finished = true;
                 return;
             }
             // オーラスの親が和了・聴牌でトップならやめる（アガリやめ・テンパイやめ）
             const int dealerScore = m_scores[m_dealer];
-            bool      isTop       = true;
+            bool      isTop       = reached(dealerScore);
             for(int seat = 0; seat < n; ++seat) {
                 if(seat != m_dealer && m_scores[seat] >= dealerScore) {
                     isTop = false;
                 }
             }
-            if(isTop && result.kind != RoundEndKind::AbortiveDraw) {
+            if(result.dealerContinues && isTop && result.kind != RoundEndKind::AbortiveDraw) {
                 m_finished = true;
                 return;
             }
@@ -90,8 +100,8 @@ namespace Mahjong {
         if(m_dealer >= n) {
             m_dealer = 0;
             ++m_roundWind;
-            if(m_roundWind >= m_rules.roundWindCount) {
-                m_finished = true;    // 西入なし
+            if(m_roundWind >= m_rules.roundWindCount + (m_rules.extraWind ? 1 : 0)) {
+                m_finished = true;
             }
         }
     }

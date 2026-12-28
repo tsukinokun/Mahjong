@@ -20,7 +20,7 @@ namespace Mahjong {
 
         Wall(const RuleConfig& rules, std::uint64_t seed);
         //! 並びを直接指定する（テスト・リプレイ用）
-        explicit Wall(std::vector<Tile> tiles);
+        explicit Wall(std::vector<Tile> tiles, int initialDora = 1);
 
         //! ツモ山の残り枚数
         int  LiveRemaining() const { return m_liveEnd - m_next; }

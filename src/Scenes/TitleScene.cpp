@@ -9,6 +9,7 @@
 #include "Scenes/ChallengeScene.hpp"
 #include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
+#include "Scenes/PracticeScene.hpp"
 #include "Scenes/SelectScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
@@ -176,6 +177,10 @@ namespace Mahjong::Scenes {
         gear.tiltDeg = -2.0f;
         UI::Motion::Idle(registry, m_challenge.soft.body, gear, seed++);
         UI::Motion::PopIn(registry, m_challenge.soft.body, delay);
+        m_practice   = UI::MakeSoftButton(m_scene, UI::Skin::Pill, "れんしゅう", hlslpp::float2(136, 504), hlslpp::float2(176, 60), UI::Theme::Hiyoko(), entt::null, 20, 0.58f);
+        gear.tiltDeg = 2.0f;
+        UI::Motion::Idle(registry, m_practice.soft.body, gear, seed++);
+        UI::Motion::PopIn(registry, m_practice.soft.body, delay);
         const int waiting = Game::CountClaimable({Game::Records::Load(), Game::Clubhouse::Load(), Game::FriendshipBook::Load()});
         if(waiting > 0) {
             const UI::Soft badge = UI::MakeSoft(m_scene, UI::Skin::Circle, hlslpp::float2(82, -24), hlslpp::float2(44, 47), UI::Theme::Ichigo(), m_album.soft.body, 24);
@@ -245,6 +250,11 @@ namespace Mahjong::Scenes {
         if(UI::Clicked(m_scene, m_challenge.soft.body)) {
             m_sounds.Play(View::Sfx::Button, 0.6f);
             api.ChangeScene(std::make_unique<ChallengeScene>());
+            return;
+        }
+        if(UI::Clicked(m_scene, m_practice.soft.body)) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            api.ChangeScene(std::make_unique<PracticeScene>());
             return;
         }
         if(UI::Clicked(m_scene, m_club.soft.body)) {

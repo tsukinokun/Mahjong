@@ -3,7 +3,9 @@
 //! @brief   対局シーンの宣言
 //-------------------------------------------------------------
 #pragma once
+#include "Game/Kifu.hpp"
 #include "Game/MatchDriver.hpp"
+#include "UI/HelpButtons.hpp"
 #include "UI/HumanInput.hpp"
 #include "UI/LeavePanel.hpp"
 #include "UI/RiverPanel.hpp"
@@ -35,6 +37,9 @@ namespace Mahjong::Scenes {
         RuleConfig    rules;               // ルール（設定の赤ドラ・喰いタン・東風戦を入れたもの）
     };
 
+    //! 対局の会場（光と、飾った部屋と、自分の席から見るカメラ）を作り、カメラを返す
+    Tsukino::ECS::Entity BuildMatchRoom(Tsukino::ECS::Scene& scene, const Game::Clubhouse& club, View::ClubRoom& room);
+
     //-------------------------------------------------------------
     //! @class   GameScene
     //! @brief   3Dの卓で半荘を打つシーン
@@ -51,7 +56,6 @@ namespace Mahjong::Scenes {
         void OnInitialize(Tsukino::EngineIntegration::EngineAPI& api) override;
 
     private:
-        void BuildRoom();
         //! 対局の後（途中でやめたときも）に戻る画面へ
         void Leave(Tsukino::EngineIntegration::EngineAPI& api);
         //! 半荘を打ち終えたら仲良し度を増やし、結果の画面に出す
@@ -60,6 +64,8 @@ namespace Mahjong::Scenes {
         void BringSouvenirs();
         //! この半荘で新しく届いた実績を、結果の画面に出す
         void TellAchievements();
+        //! 牌譜を残して、「ふりかえる」を出す
+        void KeepKifu();
         //! 挑戦状の結果を記録し、結果の画面に出す。もらったお礼は reward に足す
         void SettleChallenge(Game::Records& records, Game::MatchReward& reward);
         //! お願いがかなったら札の色を変える
@@ -75,12 +81,14 @@ namespace Mahjong::Scenes {
         std::string                         m_challengeText;
         View::MatchPresenter                m_presenter;
         UI::HumanInput                      m_input;
+        UI::HelpButtons                      m_help;
         UI::RiverPanel                      m_rivers;
         UI::LeavePanel                      m_leave;
         bool                                m_choosingCall = false;    // 前のフレームで、鳴くかどうかを選んでいたか
         std::unique_ptr<Game::MatchDriver>  m_driver;
         Tsukino::ECS::Entity                m_camera{entt::null};
         bool                                m_bondGrown   = false;
+        Game::KifuEntry                     m_kifu;    // 残した牌譜（まだなら path が空）
         std::set<std::string>               m_metBefore;     // この半荘の前に、もう届いていた実績
         std::set<std::string>               m_awayBefore;    // この半荘の前に、まだ来ていなかった子
         float                               m_autoConfirm = 0.0f;

@@ -29,6 +29,7 @@ namespace Mahjong::Scenes {
         UI::SoftButton m_club;
         UI::SoftButton m_album;
         UI::SoftButton m_challenge;
+        UI::SoftButton m_practice;
         UI::SoftButton m_quit;
         UI::SoftButton m_settingsButton;
         UI::SoftButton m_players[2];    // 4人・3人

@@ -28,6 +28,15 @@ namespace Mahjong {
         }
     }
 
+    const char* AbortName(AbortReason reason) {
+        switch(reason) {
+            case AbortReason::FourWinds: return "四風連打";
+            case AbortReason::FourRiichi: return "四家立直";
+            case AbortReason::FourKans: return "四槓散了";
+            default: return "九種九牌";
+        }
+    }
+
     bool Action::SameAs(const Action& other) const {
         // 見送りは1通りしかないので、どの牌への見送りかは比べない（画面のボタンは牌を持たない）
         if(type == ActionType::Pass && other.type == ActionType::Pass) {
@@ -107,7 +116,7 @@ namespace Mahjong {
     Round::Round(const RuleConfig& rules, const RoundSetup& setup)
         : m_rules(rules)
         , m_setup(setup)
-        , m_wall(setup.presetTiles.empty() ? Wall(rules, setup.seed) : Wall(setup.presetTiles))
+        , m_wall(setup.presetTiles.empty() ? Wall(rules, setup.seed) : Wall(setup.presetTiles, rules.initialDora))
         , m_players(static_cast<std::size_t>(rules.playerCount))
         , m_scores(setup.scores)
         , m_deposits(setup.deposits) {}
@@ -450,7 +459,7 @@ namespace Mahjong {
 
         switch(action.type) {
             case ActionType::Tsumo: FinishWins({seat}, true, -1, m_drawn, false); return;
-            case ActionType::KyuushuKyuuhai: FinishAbortiveDraw(); return;
+            case ActionType::KyuushuKyuuhai: FinishAbortiveDraw(AbortReason::NineTerminals); return;
             case ActionType::Ankan: {
                 Meld meld;
                 meld.type = MeldType::Ankan;
@@ -626,6 +635,13 @@ namespace Mahjong {
             return;
         }
 
+        // 途中流局（鳴きより先。リーチはロンされなかったので成り立つ）
+        if(const auto abort = CheckAbort()) {
+            AcceptPendingRiichi();
+            FinishAbortiveDraw(*abort);
+            return;
+        }
+
         // ポン・カン > チー
         const Action* call = nullptr;
         for(const Action& a : ordered) {
@@ -665,6 +681,17 @@ namespace Mahjong {
             p.hand.Remove(t);
         }
         p.hand.melds.push_back(meld);
+        // 大三元・大四喜の最後の1組を鳴かせた人は、責任払いになる
+        if(m_rules.yakumanLiability && meld.type != MeldType::Chi) {
+            const auto sets = [&p](bool (*match)(TileType)) {
+                return std::count_if(p.hand.melds.begin(), p.hand.melds.end(), [match](const Meld& m) { return !m.IsSequence() && match(m.BaseType()); });
+            };
+            if(IsDragon(action.tile.type) && sets(IsDragon) == 3) {
+                p.liableDragons = m_discarder;
+            } else if(IsWind(action.tile.type) && sets(IsWind) == 4) {
+                p.liableWinds = m_discarder;
+            }
+        }
 
         Event e;
         e.type     = EventType::Call;
@@ -707,6 +734,32 @@ namespace Mahjong {
         DrawFor(Next(m_discarder), Draw::Wall);
     }
 
+    std::optional<AbortReason> Round::CheckAbort() const {
+        if(!m_rules.abortiveDraws) {
+            return std::nullopt;
+        }
+        if(PlayerCount() == 4) {
+            const TileType first = m_players[0].river.empty() ? Types::East : m_players[0].river.front().tile.type;
+            if(!m_anyCall && IsWind(first) &&
+               std::all_of(m_players.begin(), m_players.end(), [&](const PlayerState& p) { return p.river.size() == 1 && p.river.front().tile.type == first; })) {
+                return AbortReason::FourWinds;
+            }
+            if(std::all_of(m_players.begin(), m_players.end(), [](const PlayerState& p) { return p.riichi; })) {
+                return AbortReason::FourRiichi;
+            }
+        }
+        if(m_wall.KanCount() == Wall::kMaxKans) {
+            // 1人で4回なら、四槓子をねらえるので続ける
+            const bool alone = std::any_of(m_players.begin(), m_players.end(), [](const PlayerState& p) {
+                return std::count_if(p.hand.melds.begin(), p.hand.melds.end(), [](const Meld& m) { return m.IsKan(); }) == Wall::kMaxKans;
+            });
+            if(!alone) {
+                return AbortReason::FourKans;
+            }
+        }
+        return std::nullopt;
+    }
+
     void Round::AcceptPendingRiichi() {
         if(m_pendingRiichiSeat < 0) {
             return;
@@ -736,14 +789,56 @@ namespace Mahjong {
 
     // ---------------------------------------------------------------- 終局
 
+    int Round::PayWin(const WinResult& result, int seat, bool tsumo, int fromSeat, int honba, int& liable) {
+        const auto has = [&result](Yaku yaku) {
+            return std::any_of(result.yaku.begin(), result.yaku.end(), [yaku](const YakuEntry& e) { return e.yaku == yaku; });
+        };
+        const PlayerState& p = m_players[seat];
+        liable = has(Yaku::Daisangen) && p.liableDragons >= 0 ? p.liableDragons : has(Yaku::Daisuushii) ? p.liableWinds : -1;
+
+        const int                    n      = PlayerCount();
+        const bool                   dealer = seat == m_setup.dealer;
+        std::array<int, kMaxPlayers> pays{};
+        if(tsumo) {
+            for(int other = 0; other < n; ++other) {
+                if(other != seat) {
+                    pays[liable >= 0 ? liable : other] += (dealer || other != m_setup.dealer) ? result.tsumoChildPayment : result.tsumoDealerPayment;
+                }
+            }
+        } else if(liable >= 0 && liable != fromSeat) {
+            pays[fromSeat] = pays[liable] = result.ronPayment / 2;
+        } else {
+            pays[fromSeat] = result.ronPayment;
+        }
+        if(m_setup.wareme >= 0) {
+            for(int other = 0; other < n; ++other) {
+                pays[other] *= seat == m_setup.wareme || other == m_setup.wareme ? 2 : 1;
+            }
+        }
+        // 積み棒は2倍にしない。責任払いなら、その人がまとめて払う
+        if(liable >= 0) {
+            pays[liable] += honba * (tsumo ? m_rules.honbaRonBonus / (n - 1) * (n - 1) : m_rules.honbaRonBonus);
+        } else if(tsumo) {
+            for(int other = 0; other < n; ++other) {
+                pays[other] += other != seat ? honba * (m_rules.honbaRonBonus / (n - 1)) : 0;
+            }
+        } else {
+            pays[fromSeat] += honba * m_rules.honbaRonBonus;
+        }
+        int received = 0;
+        for(int other = 0; other < n; ++other) {
+            m_scores[other] -= pays[other];
+            received += pays[other];
+        }
+        return received;
+    }
+
     void Round::FinishWins(const std::vector<int>& winners, bool tsumo, int fromSeat, const Tile& tile, bool chankan) {
         // ロンされたリーチ宣言牌は不成立なので、供託は出さない
         if(!tsumo && m_pendingRiichiSeat == fromSeat) {
             m_pendingRiichiSeat = -1;
             m_players[fromSeat].riichi = false;
         }
-        const int n     = PlayerCount();
-        const int honba = m_setup.honba;
         bool      first = true;
         bool      dealerWon = false;
         for(int seat : winners) {
@@ -756,25 +851,9 @@ namespace Mahjong {
                 record.hand.concealed.push_back(tile);
             }
             record.result = EvaluateWin(record.hand, tile, MakeContext(seat, tsumo, chankan), m_rules);
-            const bool dealer = seat == m_setup.dealer;
-            dealerWon = dealerWon || dealer;
+            dealerWon     = dealerWon || seat == m_setup.dealer;
 
-            int received = 0;
-            if(tsumo) {
-                for(int other = 0; other < n; ++other) {
-                    if(other == seat) {
-                        continue;
-                    }
-                    int pay = (dealer || other != m_setup.dealer) ? record.result.tsumoChildPayment : record.result.tsumoDealerPayment;
-                    pay += honba * (m_rules.honbaRonBonus / (n - 1));
-                    m_scores[other] -= pay;
-                    received += pay;
-                }
-            } else {
-                int pay = record.result.ronPayment + (first ? honba * m_rules.honbaRonBonus : 0);
-                m_scores[fromSeat] -= pay;
-                received += pay;
-            }
+            int received = PayWin(record.result, seat, tsumo, fromSeat, first ? m_setup.honba : 0, record.liable);
             if(first) {
                 received += m_deposits * m_rules.riichiDeposit;
                 m_deposits = 0;
@@ -802,7 +881,23 @@ namespace Mahjong {
             m_result.tenpai[seat] = Shanten(hand.ConcealedCounts(), hand.MeldCount()) == 0;
             tenpaiCount += m_result.tenpai[seat] ? 1 : 0;
         }
-        if(tenpaiCount > 0 && tenpaiCount < n) {
+        // 流し満貫: 捨て牌がすべて幺九牌で、1枚も鳴かれていない。満貫のツモと同じ支払いで、ノーテン罰符の代わりになる
+        bool anyNagashi = false;
+        for(int seat = 0; seat < n && m_rules.nagashiMangan; ++seat) {
+            const auto& river = m_players[seat].river;
+            if(river.empty() || !std::all_of(river.begin(), river.end(), [](const RiverTile& r) { return !r.called && IsYaochu(r.tile.type); })) {
+                continue;
+            }
+            m_result.nagashi[seat] = anyNagashi = true;
+            for(int other = 0; other < n; ++other) {
+                if(other != seat) {
+                    const int pay = seat == m_setup.dealer || other == m_setup.dealer ? 4000 : 2000;
+                    m_scores[other] -= pay;
+                    m_scores[seat] += pay;
+                }
+            }
+        }
+        if(!anyNagashi && tenpaiCount > 0 && tenpaiCount < n) {
             const int receive = m_rules.notenPenaltyTotal / tenpaiCount;
             const int pay     = m_rules.notenPenaltyTotal / (n - tenpaiCount);
             for(int seat = 0; seat < n; ++seat) {
@@ -815,7 +910,8 @@ namespace Mahjong {
         Finish(RoundEndKind::ExhaustiveDraw, m_result.tenpai[m_setup.dealer]);
     }
 
-    void Round::FinishAbortiveDraw() {
+    void Round::FinishAbortiveDraw(AbortReason reason) {
+        m_result.abort = reason;
         Event e;
         e.type = EventType::AbortiveDraw;
         e.seat = m_current;

@@ -18,6 +18,7 @@
 //-------------------------------------------------------------
 #pragma once
 #include "AI/Adviser.hpp"
+#include "Game/AutoHelp.hpp"
 #include "Game/HumanChoices.hpp"
 #include "Game/MatchDriver.hpp"
 #include "UI/Widgets.hpp"
@@ -41,6 +42,9 @@ namespace Mahjong::UI {
 
         //! 助言の出し方。mode は UserSettings::assist と同じ。say は吹き出しに出す（空の文字なら消す）
         void SetAssist(int mode, const std::string& characterId, std::function<void(const std::string&)> say);
+
+        //! 便利ボタンの状態（毎フレーム渡す）
+        void SetAutoHelp(const Game::AutoHelp& help) { m_help = help; }
 
         //! キーボードでの操作を受けるか（一覧などが前に出ている間は false）
         void SetKeysEnabled(bool on) { m_keysEnabled = on; }
@@ -124,6 +128,12 @@ namespace Mahjong::UI {
         std::optional<AI::Advice>               m_advice;
         bool                                    m_adviceShown = false;
         int                                     m_adviceTurn  = 0;
+
+        //! 便利ボタンの1フレーム分。行動を出したら true
+        bool HelpStep(Game::MatchDriver& driver, View::TableView& table);
+        Game::AutoHelp      m_help;
+        std::vector<Action> m_legal;             // いま選べる行動
+        int                 m_helpFrames = 0;    // 便利ボタンの行動を出すまでに待ったフレーム
 
         //! おまかせの1フレーム分。行動を出したら true
         bool AutoStep(Game::MatchDriver& driver, View::TableView& table);

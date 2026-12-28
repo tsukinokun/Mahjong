@@ -4,6 +4,8 @@
 //-------------------------------------------------------------
 #include "View/MatchPresenter.hpp"
 
+#include "View/TileMotion.hpp"
+
 #include "Game/ResultText.hpp"
 #include "UI/Theme.hpp"
 
@@ -61,7 +63,22 @@ namespace Mahjong::View {
         }
     }
 
-    void MatchPresenter::Say(const std::vector<Character::Speech>& speeches) { m_speeches.insert(m_speeches.end(), speeches.begin(), speeches.end()); }
+    void MatchPresenter::Say(const std::vector<Character::Speech>& speeches) {
+        if(!m_replay) {
+            m_speeches.insert(m_speeches.end(), speeches.begin(), speeches.end());
+        }
+    }
+
+    void MatchPresenter::Settle(const Match& match, const Round& round) {
+        FinishMotions(*m_scene);
+        for(auto& mascot : m_mascots) {
+            if(mascot) {
+                mascot->ResetMood();
+            }
+        }
+        m_hud.SkipMotion();
+        m_hud.Refresh(match, round, round.IsFinished() ? -1 : round.CurrentSeat());
+    }
 
     void MatchPresenter::Advise(const std::string& text) {
         if(m_humanSeat < 0 || m_humanSeat >= static_cast<int>(m_bubbles.size())) {
@@ -180,7 +197,7 @@ namespace Mahjong::View {
                     react(self ? Mood::Happy : paid ? Mood::Sad : Mood::Surprised, 6.0f);
                     break;
                 }
-                case EventType::ExhaustiveDraw: react(round.Result().tenpai[seat] ? Mood::Happy : Mood::Sad, 3.0f); break;
+                case EventType::ExhaustiveDraw: react(round.Result().tenpai[seat] || round.Result().nagashi[seat] ? Mood::Happy : Mood::Sad, 3.0f); break;
                 case EventType::AbortiveDraw: react(Mood::Surprised, 2.0f); break;
                 default: break;
             }
@@ -209,6 +226,9 @@ namespace Mahjong::View {
         }
         m_result.Hide();
         ClearSpeeches();
+        if(m_quiet) {
+            return;
+        }
         Say(m_dialogue.OnRoundStart(match));
         m_hud.Refresh(match, round, round.Setup().dealer);
     }
@@ -220,8 +240,18 @@ namespace Mahjong::View {
         } else {
             wait = m_table.Animate(e, round);
         }
+        if(m_quiet) {
+            return 0.0f;
+        }
         ReactCharacters(e, round);
         wait = std::max(wait, PlaySoundAndCallout(e));
+        if(e.type == EventType::ExhaustiveDraw) {
+            for(int seat = 0; seat < round.PlayerCount(); ++seat) {
+                if(round.Result().nagashi[seat]) {
+                    m_callout.Show(seat, "流し満貫", UI::CalloutKind::Win);
+                }
+            }
+        }
         // 掛け声・和了・流局では、前の話を切り上げる
         if(e.riichi || e.type == EventType::Call || e.type == EventType::Win || e.type == EventType::ExhaustiveDraw) {
             ClearSpeeches();
@@ -273,12 +303,15 @@ namespace Mahjong::View {
         }
     }
 
-    float MatchPresenter::PresentRoundEnd(const Match& match, const Round& round) {
-        Tsukino::Core::Log::Info(match.RoundName() + ": " + Game::DescribeRound(round));
+    float MatchPresenter::PresentRoundEnd(const Match& match, const Round& round, int page) {
+        if(page == 0) {
+            Tsukino::Core::Log::Info(match.RoundName() + ": " + Game::DescribeRound(round));
+        }
         ClearSpeeches();
-        m_result.ShowRound(match, round, m_resultNames, m_humanSeat >= 0, m_dialogue.WinnerQuote(round));
-        for(const WinRecord& w : round.Result().wins) {
-            if(w.seat == m_humanSeat) {
+        m_result.ShowRound(match, round, m_resultNames, m_humanSeat >= 0, m_dialogue.WinnerQuote(round, page), page);
+        if(page < static_cast<int>(round.Result().wins.size())) {
+            const WinRecord& w = round.Result().wins[static_cast<std::size_t>(page)];
+            if(w.seat == m_humanSeat && !m_replay) {
                 m_result.ShowSouvenir(Game::SouvenirOf(w.result), w.result.yakuman > 0 ? "役満の記念品も！" : "おみやげ");
             }
         }

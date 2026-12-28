@@ -68,6 +68,10 @@ namespace Mahjong::UI {
         unsigned                          m_round = 0;
     };
 
+    //! 2点を結ぶまっすぐな線（グラフなど。親の中心からの位置）
+    Tsukino::ECS::Entity MakeLine(Tsukino::ECS::Scene& scene, const hlslpp::float2& from, const hlslpp::float2& to, float width, const hlslpp::float4& color,
+                                  Tsukino::ECS::Entity parent, int sortOrder);
+
     //! 符号付きの数（+8000 / -1000）
     std::string Signed(int value);
 }    // namespace Mahjong::UI

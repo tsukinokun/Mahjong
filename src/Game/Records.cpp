@@ -16,6 +16,8 @@ namespace Mahjong::Game {
         // 保存する数。名前を変えると前の記録が読めなくなる
         constexpr std::pair<const char*, int Records::*> kNumbers[] = {
             {"matches", &Records::matches},
+            {"quizBest", &Records::quizBest},
+            {"lessons", &Records::lessons},
             {"topStreak", &Records::topStreak},
             {"bestStreak", &Records::bestStreak},
             {"rounds", &Records::rounds},
@@ -104,8 +106,11 @@ namespace Mahjong::Game {
     }
 
     void Records::Add(const MatchTally& tally, bool requestMet) {
-        ++matches;
-        if(tally.PlayerCount() == 3) {
+        const bool single = tally.IsSingleRound();
+        matches += single ? 0 : 1;
+        if(single) {
+            // 順位は数えない
+        } else if(tally.PlayerCount() == 3) {
             if(tally.Rank() >= 1 && tally.Rank() <= 3) {
                 ++sanmaRanks[tally.Rank() - 1];
             }
@@ -115,12 +120,12 @@ namespace Mahjong::Game {
             }
             topStreak  = tally.Rank() == 1 ? topStreak + 1 : 0;
             bestStreak = std::max(bestStreak, topStreak);
-            topPoints  = std::max(topPoints, tally.Points());
+            topPoints  = tally.IsSpecial() ? topPoints : std::max(topPoints, tally.Points());
         }
         rounds += tally.Rounds();
         riichis += tally.Riichis();
         dealIns += tally.DealIns();
-        safeMatches += tally.DealIns() == 0 ? 1 : 0;
+        safeMatches += !single && tally.DealIns() == 0 ? 1 : 0;
         requests += requestMet ? 1 : 0;
         for(const MatchTally::Win& win : tally.Wins()) {
             if(!win.mine) {
@@ -135,7 +140,7 @@ namespace Mahjong::Game {
             for(Yaku yaku : win.yaku) {
                 ++yakuWins[static_cast<int>(yaku)];
             }
-            if(win.points > bestPoints) {
+            if(win.points > bestPoints && !tally.IsSpecial()) {
                 bestPoints = win.points;
                 bestTiles  = win.tiles;
             }

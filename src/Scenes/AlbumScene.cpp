@@ -6,6 +6,7 @@
 
 #include "Character/Characters.hpp"
 #include "Game/Settings.hpp"
+#include "Scenes/ReplayScene.hpp"
 #include "Scenes/TitleScene.hpp"
 #include "UI/Motion.hpp"
 #include "UI/Theme.hpp"
@@ -76,9 +77,10 @@ namespace Mahjong::Scenes {
         BuildYaku();
         BuildRecord();
         BuildGoals();
+        BuildKifu();
         ShowGoals(0);
         RefreshBadge();
-        Show(Yaku);
+        Show(m_openKifu ? KifuList : Yaku);
         Tsukino::Core::Log::Info("AlbumScene: initialized");
     }
 
@@ -88,10 +90,10 @@ namespace Mahjong::Scenes {
         UI::MakeLabel(m_scene, "アルバム", float2(0, -3), float2(230, 68), 0.84f, title.body, 23);
         UI::Motion::Idle(registry, title.body, Tilted(UI::Motion::Bouncy(), -2.0f), 7010);
 
-        const char* names[] = {"役の図鑑", "きろく", "じっせき"};
+        const char* names[] = {"役の図鑑", "きろく", "じっせき", "牌譜"};
         for(int i = 0; i < TabCount; ++i) {
-            const float x = 440.0f + 200.0f * static_cast<float>(i);
-            m_tabs[i]     = UI::MakeSoftButton(m_scene, UI::Skin::Pill, names[i], float2(x, 54), float2(186, 60), UI::Theme::Milk(), entt::null, 20, 0.64f);
+            const float x = 370.0f + 190.0f * static_cast<float>(i);
+            m_tabs[i]     = UI::MakeSoftButton(m_scene, UI::Skin::Pill, names[i], float2(x, 54), float2(178, 60), UI::Theme::Milk(), entt::null, 20, 0.64f);
             UI::Motion::Idle(registry, m_tabs[i].soft.body, Tilted(UI::Motion::Bouncy(), i == 1 ? 1.0f : -1.0f), 7011 + static_cast<std::uint32_t>(i));
         }
         m_badge     = UI::MakeSoft(m_scene, UI::Skin::Circle, float2(84, -24), float2(42, 45), UI::Theme::Ichigo(), m_tabs[Goal].soft.body, 24);
@@ -231,6 +233,104 @@ namespace Mahjong::Scenes {
         m_sparkle.Initialize(m_scene, m_strip.body, 12, 30);
     }
 
+    void AlbumScene::BuildKifu() {
+        auto& registry = m_scene.GetRegistry();
+        m_kifu         = Game::ListKifu();
+        for(int i = 0; i < kKifuPerPage; ++i) {
+            KifuCard&    card = m_kifuCards[i];
+            const float2 at(i % 2 == 0 ? -292.0f : 292.0f, 154.0f + 112.0f * static_cast<float>(i / 2));
+            card.button     = UI::MakeSoftButton(m_scene, UI::Skin::Panel, "", at, kGoalSize, UI::Theme::Milk(), m_pages[KifuList], 10, 0.9f);
+            const auto body = card.button.soft.body;
+            UI::SetPosition(m_scene, card.button.label, float2(-128, -2));
+            for(const auto& c : Character::AllCharacters()) {
+                card.faces.push_back(UI::MakeNode(m_scene, float2(-222, -4), body));
+                UI::MakeDecor(m_scene, "Face_" + c.id + "_Calm", float2(0, 0), float2(88, 88), White(), card.faces.back(), 13);
+            }
+            card.date   = UI::MakeLabel(m_scene, "", float2(50, -27), float2(300, 30), 0.44f, body, 13);
+            card.points = UI::MakeLabel(m_scene, "", float2(50, 1), float2(300, 34), 0.6f, body, 13);
+            card.rivals = UI::MakeLabel(m_scene, "", float2(50, 28), float2(330, 28), 0.42f, body, 13);
+            card.star   = UI::MakeSoftButton(m_scene, UI::Skin::Star, "", float2(238, -2), float2(62, 65), UI::Theme::Milk(), body, 16);
+            UI::Motion::Idle(registry, body, UI::Motion::Gentle(), 7400 + static_cast<std::uint32_t>(i));
+        }
+        m_kifuPrevious = UI::MakeSoftButton(m_scene, UI::Skin::Circle, "＜", float2(-572, 656), float2(72, 76), UI::Theme::Hiyoko(), m_pages[KifuList], 20, 0.8f);
+        m_kifuNext     = UI::MakeSoftButton(m_scene, UI::Skin::Circle, "＞", float2(572, 656), float2(72, 76), UI::Theme::Hiyoko(), m_pages[KifuList], 20, 0.8f);
+        UI::Motion::Idle(registry, m_kifuPrevious.soft.body, UI::Motion::Bouncy(), 7420);
+        UI::Motion::Idle(registry, m_kifuNext.soft.body, UI::Motion::Bouncy(), 7421);
+        m_kifuPageText = UI::MakeLabel(m_scene, "", float2(572, 606), float2(80, 28), 0.44f, m_pages[KifuList], 20);
+    }
+
+    void AlbumScene::ShowKifu(int page) {
+        const int total = static_cast<int>(m_kifu.size());
+        const int pages = std::max(1, (total + kKifuPerPage - 1) / kKifuPerPage);
+        m_kifuPage      = (page + pages) % pages;
+        const auto& all = Character::AllCharacters();
+        for(int i = 0; i < kKifuPerPage; ++i) {
+            const KifuCard& card  = m_kifuCards[i];
+            const int       index = m_kifuPage * kKifuPerPage + i;
+            UI::SetVisible(m_scene, card.button.soft.node, index < total);
+            if(index >= total) {
+                continue;
+            }
+            const Game::Kifu& kifu = m_kifu[static_cast<std::size_t>(index)].kifu;
+            const int         self = kifu.cast[kifu.humanSeat];
+            for(int c = 0; c < static_cast<int>(card.faces.size()); ++c) {
+                UI::SetVisible(m_scene, card.faces[c], c == self);
+            }
+            std::string rivals;
+            for(int seat = 0; seat < kifu.rules.playerCount; ++seat) {
+                if(seat != kifu.humanSeat && kifu.cast[seat] < static_cast<int>(all.size())) {
+                    rivals += (rivals.empty() ? "" : "・") + all[kifu.cast[seat]].name;
+                }
+            }
+            const char* format = kifu.rules.singleRound ? "一局戦" : kifu.rules.roundWindCount == 1 ? "東風戦" : "半荘戦";
+            UI::SetText(m_scene, card.button.label, std::to_string(kifu.rank) + "位");
+            UI::SetText(m_scene, card.date, kifu.date + "　" + (kifu.rules.playerCount == 3 ? "三人 " : "") + (kifu.challenge.empty() ? format : "挑戦状"));
+            UI::SetText(m_scene, card.points, std::to_string(kifu.points[kifu.humanSeat]) + "点");
+            UI::SetText(m_scene, card.rivals, rivals);
+            UI::SetSoftColor(m_scene, card.button.soft, kifu.rank == 1 ? UI::Theme::Hex(0xFFF0C2) : UI::Theme::Milk());
+            UI::SetSoftColor(m_scene, card.star.soft, kifu.favorite ? UI::Theme::Hiyoko() : UI::Theme::Hex(0xEDE5DA));
+        }
+        UI::SetText(m_scene, m_kifuPageText, std::to_string(m_kifuPage + 1) + " / " + std::to_string(pages));
+        Say(total > 0 ? "牌譜　" + std::to_string(total) + "こ" : "まだ、なにもないよ",
+            total > 0 ? "札をおすと、ふりかえれるよ。星をつけた対局は、古くなっても消えないよ" : "対局を打ちおえると、ここにのこるよ");
+    }
+
+    void AlbumScene::UpdateKifu(EngineAPI& api) {
+        const int turn = (UI::Clicked(m_scene, m_kifuNext.soft.body) ? 1 : 0) - (UI::Clicked(m_scene, m_kifuPrevious.soft.body) ? 1 : 0);
+        if(turn != 0) {
+            m_sounds.Play(View::Sfx::Button, 0.6f);
+            ShowKifu(m_kifuPage + turn);
+            return;
+        }
+        for(int i = 0; i < kKifuPerPage; ++i) {
+            const std::size_t index = static_cast<std::size_t>(m_kifuPage * kKifuPerPage + i);
+            if(index >= m_kifu.size()) {
+                return;
+            }
+            Game::KifuEntry& entry = m_kifu[index];
+            if(UI::Clicked(m_scene, m_kifuCards[i].star.soft.body)) {
+                m_sounds.Play(View::Sfx::Button, 0.6f);
+                const bool ok = Game::SetFavorite(entry, !entry.kifu.favorite);
+                ShowKifu(m_kifuPage);
+                Say(!ok ? "星は " + std::to_string(Game::kKifuFavorites) + "こまでだよ" : entry.kifu.favorite ? "お気に入りにしたよ" : "お気に入りをはずしたよ",
+                    !ok ? "どれかの星をはずしてから、つけてね" : entry.kifu.favorite ? "この対局は、古くなっても消えないよ" : "新しい対局がふえると、古い物から消えるよ");
+                UI::Motion::Bump(m_scene.GetRegistry(), m_kifuCards[i].star.soft.body, 0.25f);
+                return;
+            }
+            if(UI::Clicked(m_scene, m_kifuCards[i].button.soft.body)) {
+                m_sounds.Play(View::Sfx::Button, 0.6f);
+                if(auto review = Game::MakeReview(entry.kifu)) {
+                    api.ChangeScene(std::make_unique<ReplayScene>(std::move(entry), std::move(*review), true));
+                } else {
+                    Tsukino::Core::Log::Warn("Album: cannot replay " + entry.path);
+                    Say("読めない牌譜", "ルールの直しなどで、同じように打ち直せなくなったみたい");
+                    UI::Motion::Wiggle(m_scene.GetRegistry(), m_kifuCards[i].button.soft.body, 1.5f);
+                }
+                return;
+            }
+        }
+    }
+
     void AlbumScene::Show(Tab tab) {
         m_tab = tab;
         for(int i = 0; i < TabCount; ++i) {
@@ -242,8 +342,10 @@ namespace Mahjong::Scenes {
             Say("あつめた役　" + std::to_string(m_records.FoundYaku()) + " / " + std::to_string(Game::kYakuCount), "札にさわると、作り方がわかるよ");
         } else if(tab == Record) {
             Say(m_records.matches > 0 ? "いっぱい打ったね" : "まだ、なにもないよ", m_records.matches > 0 ? "半荘を打ちおえるたびに、ここにのこるよ" : "半荘を打ちおえると、ここにのこるよ");
-        } else {
+        } else if(tab == Goal) {
             ShowGoals(m_page);
+        } else {
+            ShowKifu(m_kifuPage);
         }
     }
 
@@ -342,6 +444,10 @@ namespace Mahjong::Scenes {
                     return;
                 }
             }
+            return;
+        }
+        if(m_tab == KifuList) {
+            UpdateKifu(api);
             return;
         }
         if(m_tab != Goal) {

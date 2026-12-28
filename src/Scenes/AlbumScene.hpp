@@ -7,6 +7,7 @@
 #pragma once
 #include "Game/Achievements.hpp"
 #include "UI/UiKit.hpp"
+#include "Game/Kifu.hpp"
 #include "UI/Widgets.hpp"
 #include "View/SoundBank.hpp"
 
@@ -19,6 +20,9 @@
 namespace Mahjong::Scenes {
     class AlbumScene : public Tsukino::EngineIntegration::GameSceneBase {
     public:
+        explicit AlbumScene(bool openKifu = false)
+            : m_openKifu(openKifu) {}
+
         void OnUpdate(Tsukino::EngineIntegration::EngineAPI& api, float deltaTime) override;
         void OnExit() override {}
 
@@ -26,8 +30,9 @@ namespace Mahjong::Scenes {
         void OnInitialize(Tsukino::EngineIntegration::EngineAPI& api) override;
 
     private:
-        enum Tab { Yaku, Record, Goal, TabCount };
+        enum Tab { Yaku, Record, Goal, KifuList, TabCount };
         static constexpr int kGoalsPerPage = 8;
+        static constexpr int kKifuPerPage  = 8;
 
         struct GoalCard {
             UI::SoftButton                                         button;
@@ -38,6 +43,19 @@ namespace Mahjong::Scenes {
         };
 
         void BuildTop();
+        //! 牌譜の札
+        struct KifuCard {
+            UI::SoftButton                      button;
+            UI::SoftButton                      star;     // お気に入り
+            Tsukino::ECS::Entity                date{entt::null};
+            Tsukino::ECS::Entity                points{entt::null};
+            Tsukino::ECS::Entity                rivals{entt::null};
+            std::vector<Tsukino::ECS::Entity>   faces;    // 全部の子の顔を重ね、1つだけ見せる
+        };
+        void BuildKifu();
+        void ShowKifu(int page);
+        void UpdateKifu(Tsukino::EngineIntegration::EngineAPI& api);
+
         void BuildYaku();
         void BuildRecord();
         void BuildGoals();
@@ -58,6 +76,13 @@ namespace Mahjong::Scenes {
         std::array<Tsukino::ECS::Entity, TabCount>       m_pages{};
         std::array<UI::SoftButton, Game::kYakuCount>     m_yaku{};
         std::array<GoalCard, kGoalsPerPage>              m_goals{};
+        std::array<KifuCard, kKifuPerPage>               m_kifuCards{};
+        std::vector<Game::KifuEntry>                     m_kifu;
+        UI::SoftButton                                   m_kifuPrevious;
+        UI::SoftButton                                   m_kifuNext;
+        Tsukino::ECS::Entity                             m_kifuPageText{entt::null};
+        int                                              m_kifuPage = 0;
+        bool                                             m_openKifu = false;
         UI::SoftButton                                   m_back;
         UI::SoftButton                                   m_previous;
         UI::SoftButton                                   m_next;

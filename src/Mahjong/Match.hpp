@@ -56,7 +56,8 @@ namespace Mahjong {
         std::string RoundName() const;
 
     private:
-        bool IsLastRound() const;
+        //! 終わりの局か（延長に入った後は、どの局でも終わりうる）
+        bool CanEndHere() const;
 
         RuleConfig                   m_rules;
         std::uint64_t                m_seed = 0;

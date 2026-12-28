@@ -54,6 +54,10 @@ namespace Mahjong::Game {
         //! 人数と、始めの持ち点。呼ばなければ四人打ち
         void SetTable(int playerCount, int startingPoints) { m_players = playerCount, m_startingPoints = startingPoints; }
         int  PlayerCount() const { return m_players; }
+        //! 一局戦か（順位の記録やおみやげを付けない）、点が大きく動く特別ルールか
+        void SetFormat(bool singleRound, bool special) { m_single = singleRound, m_special = special; }
+        bool IsSingleRound() const { return m_single; }
+        bool IsSpecial() const { return m_special; }
         //! 始めの持ち点から増えた点（減っていれば負）
         int  Gain() const { return m_points - m_startingPoints; }
         //! 1局の結果を足す。seat は人の席、riichi はその人がリーチしたか
@@ -89,6 +93,8 @@ namespace Mahjong::Game {
         int                   m_riichis = 0;
         int                   m_lowestRank = 0;
         int                   m_players    = 4;
+        bool                  m_single     = false;
+        bool                  m_special    = false;
         int                   m_startingPoints = RuleConfig{}.startingPoints;
         std::array<int, kMaxPlayers>  m_gains{};    // 席ごとの点の増減の合計（途中の順位を見るため）
         std::array<int, kMaxPlayers>  m_finalRanks{};

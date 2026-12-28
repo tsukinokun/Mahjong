@@ -117,7 +117,7 @@ namespace Mahjong::View {
 
     Pose TableView::HandTilePose(int seat, int index) const {
         const SeatView& s = m_seats[seat];
-        return m_layout.HandPose(seat, index, static_cast<int>(s.hand.size()), s.drawn, static_cast<int>(s.melds.size()), s.open);
+        return m_layout.HandPose(seat, index, static_cast<int>(s.hand.size()), s.drawn, static_cast<int>(s.melds.size()), s.open || (m_showAll && seat != 0));
     }
 
     void TableView::Lift(Pose& pose, int seat) {
@@ -279,6 +279,13 @@ namespace Mahjong::View {
         LayoutHand(seat, duration);
     }
 
+    void TableView::SetShowAll(bool on) {
+        m_showAll = on;
+        for(int seat = 1; seat < m_layout.PlayerCount(); ++seat) {
+            LayoutHand(seat, 0.3f);
+        }
+    }
+
     float TableView::Animate(const Event& e, const Round& round) {
         if(e.seat >= 0 && e.seat < kMaxPlayers) {
             m_hover[e.seat] = -1;
@@ -384,8 +391,8 @@ namespace Mahjong::View {
             }
             case EventType::Win: {
                 SeatView& s = m_seats[e.seat];
-                if(e.fromSeat >= 0) {
-                    // ロン牌を河から手の横へ
+                if(e.fromSeat >= 0 && round.Result().wins.front().seat == e.seat) {
+                    // ロン牌を河から手の横へ（ダブロンでは、打った人に近い人へ）
                     auto& river = m_seats[e.fromSeat].river;
                     river.erase(std::remove_if(river.begin(), river.end(), [&](const RiverTile& r) { return r.tile == e.tile; }), river.end());
                     RemoveTile(m_seats[e.fromSeat].kita, e.tile);    // 抜いた北へのロン
@@ -406,7 +413,13 @@ namespace Mahjong::View {
                 return 1.2f;
             }
             case EventType::AbortiveDraw: {
-                RevealHand(e.seat, 0.5f);
+                // 九種九牌は宣言した人、四家立直は全員の手を見せる
+                for(int seat = 0; seat < round.PlayerCount(); ++seat) {
+                    const AbortReason reason = round.Result().abort;
+                    if(reason == AbortReason::FourRiichi || (reason == AbortReason::NineTerminals && seat == e.seat)) {
+                        RevealHand(seat, 0.5f);
+                    }
+                }
                 return 1.0f;
             }
         }

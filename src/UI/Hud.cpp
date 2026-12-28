@@ -123,6 +123,12 @@ namespace Mahjong::UI {
             Motion::Twinkle(registry, b, 710 + seat);
             SetVisible(scene, t.turnMark, false);
 
+            // 割れ目の印
+            t.wareme = MakeSoft(scene, Skin::Pill, hlslpp::float2(-58, 30), hlslpp::float2(84, 30), Theme::Ichigo(), t.tag.body, 18);
+            MakeLabel(scene, "割れ目", hlslpp::float2(0, -2), hlslpp::float2(84, 28), 0.36f, t.wareme.body, 20);
+            Motion::Idle(registry, t.wareme.body, starIdle, 620 + seat);
+            SetVisible(scene, t.wareme.node, false);
+
             t.delta = MakeLabel(scene, "", seat == 0 ? hlslpp::float2(40, -50) : hlslpp::float2(0, 50), hlslpp::float2(200, 44), 0.7f, t.tag.node, 18);
             SetOutline(scene, t.delta, Theme::Milk(), 4.0f);
             Motion::Hide(registry, t.delta);
@@ -241,6 +247,8 @@ namespace Mahjong::UI {
                     Motion::Wiggle(registry, t.wind.body, 12.0f);
                 }
             }
+
+            SetVisible(*m_scene, t.wareme.node, seat == setup.wareme);
 
             const int score = round.Score(seat);
             if(m_first) {

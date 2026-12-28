@@ -173,7 +173,9 @@ namespace Mahjong::Game {
     void MatchTally::Finish(int rank, int points) {
         m_rank   = rank;
         m_points = points;
-        m_earned[static_cast<int>(Material::Yarn)] += RankYarn(rank);
+        if(!m_single) {    // 一局戦は、和了のおみやげだけ
+            m_earned[static_cast<int>(Material::Yarn)] += RankYarn(rank);
+        }
     }
 
     int MatchTally::CountWins(const std::function<bool(const Win&)>& match) const {

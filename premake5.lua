@@ -74,7 +74,7 @@ project "Mahjong.Tests"
             "src/Character/**.cpp", "src/Character/**.hpp", "src/Game/Settings.cpp", "src/Game/Friendship.cpp",
             "src/Game/Furniture.cpp", "src/Game/Clubhouse.cpp", "src/Game/Souvenir.cpp",
             "src/Game/Records.cpp", "src/Game/Achievements.cpp", "src/Game/Arrivals.cpp",
-            "src/Game/Challenge.cpp", "src/Game/MatchDriver.cpp", "src/Game/HumanChoices.cpp", "src/Game/SaveFile.cpp",
+            "src/Game/Challenge.cpp", "src/Game/MatchDriver.cpp", "src/Game/HumanChoices.cpp", "src/Game/AutoHelp.cpp", "src/Game/Kifu.cpp", "src/Game/Review.cpp", "src/Game/Quiz.cpp", "src/Game/SaveFile.cpp",
             "src/View/TableLayout.cpp", "src/View/TableLayout.hpp" }
     includedirs { "src" }
 

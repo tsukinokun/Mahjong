@@ -69,4 +69,15 @@ namespace Mahjong::View {
         motion.arc      = arc;
         motion.active   = true;
     }
+
+    void FinishMotions(Tsukino::ECS::Scene& scene) {
+        auto& registry = scene.GetRegistry();
+        for(auto entity : registry.View<TransformComponent, TileMotionComponent>()) {
+            auto& motion = registry.GetComponent<TileMotionComponent>(entity);
+            if(motion.active) {
+                motion.active = false;
+                Apply(registry.GetComponent<TransformComponent>(entity), motion.to);
+            }
+        }
+    }
 }    // namespace Mahjong::View

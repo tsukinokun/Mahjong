@@ -103,12 +103,12 @@ namespace Mahjong::Character {
         return out;
     }
 
-    std::string Dialogue::WinnerQuote(const Round& round) {
+    std::string Dialogue::WinnerQuote(const Round& round, int index) {
         const RoundResult& r = round.Result();
-        if(r.wins.empty() || !CanSpeak(r.wins.front().seat)) {
+        if(index >= static_cast<int>(r.wins.size()) || !CanSpeak(r.wins[static_cast<std::size_t>(index)].seat)) {
             return {};
         }
-        const WinRecord& w = r.wins.front();
+        const WinRecord& w = r.wins[static_cast<std::size_t>(index)];
         return Pick(w.seat, w.result.limit == LimitKind::None ? Cue::Win : Cue::BigWin);
     }
 

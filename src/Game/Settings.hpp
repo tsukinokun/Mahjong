@@ -17,8 +17,11 @@ namespace Mahjong::Game {
         bool openTanyao  = true;    //!< 喰いタン
         bool showTells   = true;    //!< くせ（読みのヒント）を見せる
         int  assist      = 1;       //!< アシスト（そうだん）。0 = なし、1 = きいたら、2 = いつも
-        bool tonpuusen   = false;   //!< 東風戦（false なら半荘戦）
+        int  length      = 0;       //!< 対局の長さ。0 = 半荘戦、1 = 東風戦、2 = 一局戦
         bool sanma       = false;   //!< 三人打ち（false なら四人打ち）
+        bool extraWind   = false;   //!< だれも返しの点に届かなければ、もう1場続ける（西入）
+        bool doubleRon   = false;   //!< ダブロン（false なら頭ハネ）
+        int  special     = 0;       //!< 特別ルール。0 = なし、1 = Wドラ、2 = 割れ目
 
         std::array<int, 4> cast = {3, 0, 1, 2};    //!< 顔ぶれ（Character::AllCharacters() の番号。先頭が自分のキャラ、続いて相手3人。三人打ちは先頭の3人だけ使う）
 

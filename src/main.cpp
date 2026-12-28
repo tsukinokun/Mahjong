@@ -8,6 +8,8 @@
 //!   --clicks="x,y@秒;x,y@秒"  決めた時刻に画面を押す（1280×720 の座標。本物のマウスは動かさない）
 //!   --select  キャラ選択から始める / --story=N  おはなしから始める（N = キャラの番号×10＋話数）。--auto で自動で進む
 //!   --club  もふもふ荘の部屋から始める / --album  アルバムから始める
+//!   --kifu  いちばん新しい牌譜のふりかえりから始める
+//!   --practice  れんしゅうから始める（--seed=N で「なに切る？」の問題を決める）
 //!   --profile  2秒ごとに、1フレームの時間の内訳をログへ書く
 //!   --play --auto は仲良し度を残さない（残すなら --keep）
 //!   --sanma  保存した設定にかかわらず三人打ちにする（--play / --watch のとき）
@@ -22,6 +24,8 @@
 #include "Scenes/ChallengeScene.hpp"
 #include "Scenes/ClubScene.hpp"
 #include "Scenes/GameScene.hpp"
+#include "Scenes/PracticeScene.hpp"
+#include "Scenes/ReplayScene.hpp"
 #include "Scenes/SelectScene.hpp"
 #include "Scenes/StoryScene.hpp"
 #include "Scenes/TitleScene.hpp"
@@ -156,6 +160,10 @@ int main(int argc, char* argv[]) {
         settings.testTells = HasFlag(argc, argv, "--tells");    // 打牌のたびにくせを出す
         Mahjong::Game::UserSettings format = user;
         format.sanma       = format.sanma || HasFlag(argc, argv, "--sanma");
+        format.length      = HasFlag(argc, argv, "--ikkyoku") ? 2 : format.length;
+        format.extraWind   = format.extraWind || HasFlag(argc, argv, "--west");
+        format.doubleRon   = format.doubleRon || HasFlag(argc, argv, "--double-ron");
+        format.special     = std::clamp(static_cast<int>(ReadIntArg(argc, argv, "--special", format.special)), 0, 2);    // 特別ルール（1 = Wドラ、2 = 割れ目）
         settings.rules     = format.Rules();
         if(HasFlag(argc, argv, "--tonpuu")) {    // 東風戦（最終順位まで早く確かめるため）
             settings.rules.roundWindCount = 1;
@@ -174,6 +182,17 @@ int main(int argc, char* argv[]) {
         const int character = std::clamp(story / 10, 0, static_cast<int>(Mahjong::Character::AllCharacters().size()) - 1);
         const int episode   = std::clamp(story % 10, 1, Mahjong::Game::kMaxFriendLevel) - 1;
         api.ChangeScene(std::make_unique<Mahjong::Scenes::StoryScene>(character, episode, HasFlag(argc, argv, "--auto")));
+    } else if(HasFlag(argc, argv, "--kifu")) {    // いちばん新しい牌譜から始める
+        auto kept   = Mahjong::Game::ListKifu();
+        auto review = kept.empty() ? std::nullopt : Mahjong::Game::MakeReview(kept.front().kifu);
+        if(review) {
+            api.ChangeScene(std::make_unique<Mahjong::Scenes::ReplayScene>(std::move(kept.front()), std::move(*review), false));
+        } else {
+            Tsukino::Core::Log::Warn("main: no kifu to replay");
+            api.ChangeScene(std::make_unique<Mahjong::Scenes::TitleScene>());
+        }
+    } else if(HasFlag(argc, argv, "--practice")) {    // れんしゅうから始める
+        api.ChangeScene(std::make_unique<Mahjong::Scenes::PracticeScene>(static_cast<std::uint64_t>(ReadIntArg(argc, argv, "--seed", 0))));
     } else if(HasFlag(argc, argv, "--album")) {    // アルバムから始める
         api.ChangeScene(std::make_unique<Mahjong::Scenes::AlbumScene>());
     } else if(HasFlag(argc, argv, "--challenges")) {    // 挑戦状の掲示板から始める

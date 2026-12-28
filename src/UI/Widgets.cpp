@@ -75,6 +75,17 @@ namespace Mahjong::UI {
         motion.rotation = sideways ? -1.5707963f : 0.0f;
     }
 
+    Tsukino::ECS::Entity MakeLine(Tsukino::ECS::Scene& scene, const hlslpp::float2& from, const hlslpp::float2& to, float width, const hlslpp::float4& color,
+                                  Tsukino::ECS::Entity parent, int sortOrder) {
+        auto&       registry = scene.GetRegistry();
+        const float dx = float(to.x) - float(from.x), dy = float(to.y) - float(from.y);
+        const auto  line = CreateUIPanel(scene, (from + to) * 0.5f, hlslpp::float2(std::sqrt(dx * dx + dy * dy), width), color, parent, sortOrder, false);
+        registry.GetComponent<UIRectComponent>(line).pivot          = hlslpp::float2(0.5f, 0.5f);
+        registry.GetComponent<SpriteComponent>(line).raycastTarget  = false;
+        registry.AddComponent<UIMotionComponent>(line).rotation     = std::atan2(dy, dx);
+        return line;
+    }
+
     //-------------------------------------------------------------
     // CountUp
     //-------------------------------------------------------------

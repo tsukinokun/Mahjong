@@ -37,11 +37,13 @@ namespace Mahjong::Game {
         int                requests   = 0;    // かなえたお願い
         int                topPoints  = 0;    // 終わったときの持ち点の最高（四人打ちだけ。三人打ちは始めの点が違う）
         int                bestPoints = 0;    // いちばん高かった和了
+        int                quizBest   = 0;    // 「なに切る？」の最高の点
+        int                lessons    = 0;    // 読んだ「はじめての麻雀」（n 話目が 1 << n）
         std::string        bestTiles;         // その手牌（MatchTally::Win::tiles の形）
         std::set<std::string> claimed;        // お礼を受け取った実績の id
         std::set<std::string> cleared;        // 達成した挑戦状の id
 
-        //! 打ち終えた半荘を足す
+        //! 打ち終えた半荘を足す（一局戦は、局と和了だけ）
         void Add(const MatchTally& tally, bool requestMet);
         //! 記録を付ける前に和了った役満を、図鑑に載せる
         void Adopt(const std::set<std::string>& keepsakes);
