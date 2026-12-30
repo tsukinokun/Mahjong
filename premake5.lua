@@ -37,6 +37,9 @@ project "Mahjong"
     cppdialect "C++20"
     location ".build/Mahjong"
 
+    -- exe・ウィンドウ・タスクバーのアイコン（Tools/gen_icon.py で作る）
+    tsukino_icon("image/Icon.ico")
+
     targetdir ("bin/%{cfg.buildcfg}")
     objdir ("bin-int/%{cfg.buildcfg}/Mahjong")
 
