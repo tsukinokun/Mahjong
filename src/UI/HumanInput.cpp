@@ -442,6 +442,9 @@ namespace Mahjong::UI {
             ShowNote(hasRon ? "ロンできるよ！" : "鳴けるよ", hasRon ? Theme::Ichigo() : Theme::Mint(), hlslpp::float2(1150, noteY), 0.0f);
         }
         RefreshDimming(driver, table);
+        if(IsChoosingCall()) {
+            table.FocusCall(m_buttonActions.front().tile);    // どの行動も、対象の牌を持っている
+        }
 
         // 助言できる場面なら、「そうだん」を出す（いつも出す設定なら、すぐ話す）
         const Round* current = driver.GetMatch().CurrentRoundPtr();
@@ -473,6 +476,8 @@ namespace Mahjong::UI {
             Motion::PopOut(registry, m_buttons[i].soft.body, i == pressedButton ? 0.28f : 0.0f);
         }
         HideNote();
+        table.ClearFocus();
+        table.MarkSameType(-1);
         for(const Tile& t : m_dimmed) {
             table.SetDimmed(t, false);
         }
@@ -574,6 +579,7 @@ namespace Mahjong::UI {
         }
         SetVisible(*m_scene, m_adviceMark.node, advised >= 0);
         table.SetHover(seat, hover >= 0 ? hover : advised);    // カーソルが牌に無ければ、すすめる牌を持ち上げておく
+        table.MarkSameType(hover >= 0 ? static_cast<int>(hand[hover].type) : -1);
         m_lastHover = hover;
     }
 

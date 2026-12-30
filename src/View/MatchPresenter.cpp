@@ -37,6 +37,7 @@ namespace Mahjong::View {
     }
 
     void MatchPresenter::Update(float deltaTime) {
+        m_table.Update(deltaTime);
         m_hud.Update(deltaTime);
         m_result.Update(deltaTime);
         for(auto& mascot : m_mascots) {

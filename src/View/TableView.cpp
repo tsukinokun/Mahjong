@@ -11,6 +11,7 @@
 #include <Tsukino/Engine/ECS/Scene.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace Mahjong::View {
     namespace {
@@ -23,10 +24,21 @@ namespace Mahjong::View {
         constexpr float kHoverLift   = 0.009f;
         constexpr float kHoverTime   = 0.06f;
 
+        // 鳴くか選ぶ間の、対象の牌の見せ方
+        constexpr float kFocusLift   = 0.016f;
+        constexpr float kFocusScale  = 1.25f;
+        constexpr float kFocusTime   = 0.16f;
+        constexpr float kFocusPeriod = 1.1f;     // 明滅の1周（秒）
+        constexpr float kRiverDim    = 0.1f;    // ほかの河の牌の明るさ。字は読めるようにしておく
+
+        constexpr float kSameDim     = 0.04f;     // カーソルの牌と同じ種類の牌の明るさ
+
         // 光らせる色（linear。表の明るさに掛ける色合い。0 なら光らせない）
         const hlslpp::float3 kNoGlow(0.0f, 0.0f, 0.0f);
         const hlslpp::float3 kDoraGlow(1.0f, 0.72f, 0.22f);
         const hlslpp::float3 kLastDiscardGlow(0.42f, 0.72f, 1.0f);
+        const hlslpp::float3 kFocusGlowLow(1.0f, 0.72f, 0.24f);
+        const hlslpp::float3 kFocusGlowHigh(1.2f, 0.62f, 0.02f);
         const hlslpp::float3 kWinGlow(1.0f, 0.45f, 0.35f);
 
         void SortHand(std::vector<Tile>& tiles) {
@@ -109,6 +121,8 @@ namespace Mahjong::View {
             SetDimmed(tile, false);
         }
         m_lastDiscard = Tile{};
+        m_focus       = Tile{};
+        m_sameType    = -1;
         for(const Tile& indicator : round.GetWall().DoraIndicators()) {
             Move(indicator, m_layout.WallPose(m_wallIndex[indicator.id], m_wallSize, m_dealer, true), 0.0f);
             SetGlow(indicator, kDoraGlow);
@@ -193,6 +207,76 @@ namespace Mahjong::View {
         }
     }
 
+    void TableView::SetLight(const Tile& tile, const hlslpp::float4& baseColor, const hlslpp::float3& emissive) {
+        SetDimmed(tile, true);    // 部品が無ければ、ここで付く
+        auto& block     = m_scene->GetRegistry().GetComponent<Tsukino::BuiltIn::ECS::MaterialPropertyBlockComponent>(m_tiles.at(tile.id));
+        block.baseColor = baseColor;
+        block.emissive  = emissive;
+    }
+
+    void TableView::FocusCall(const Tile& tile) {
+        ClearFocus();
+        if(m_tiles.find(tile.id) == m_tiles.end()) {
+            return;
+        }
+        m_focus     = tile;
+        m_focusTime = 0.0f;
+        PaintRivers();
+        for(int seat = 0; seat < m_layout.PlayerCount(); ++seat) {
+            LayoutRiver(seat, kFocusTime);
+        }
+        Update(0.0f);
+    }
+
+    void TableView::ClearFocus() {
+        if(!m_focus.IsValid()) {
+            return;
+        }
+        SetDimmed(m_focus, false);
+        m_focus = Tile{};
+        PaintRivers();
+        for(int seat = 0; seat < m_layout.PlayerCount(); ++seat) {
+            LayoutRiver(seat, kFocusTime);
+        }
+    }
+
+    void TableView::MarkSameType(int type) {
+        if(m_sameType != type) {
+            m_sameType = type;
+            PaintRivers();
+        }
+    }
+
+    void TableView::PaintRivers() {
+        const auto gray = [](float value) { return hlslpp::float3(value, value, value) * kFaceLight; };
+        for(int seat = 0; seat < m_layout.PlayerCount(); ++seat) {
+            for(const RiverTile& r : m_seats[seat].river) {
+                if(m_focus.IsValid() && r.tile == m_focus) {
+                    continue;    // Update が明滅させる
+                }
+                if(m_sameType >= 0 && static_cast<int>(r.tile.type) == m_sameType) {
+                    SetLight(r.tile, hlslpp::float4(0.36f, 0.36f, 0.36f, 1.0f), gray(kSameDim));
+                } else if(m_focus.IsValid()) {
+                    SetLight(r.tile, hlslpp::float4(0.6f, 0.6f, 0.6f, 1.0f), gray(kRiverDim));
+                } else {
+                    SetDimmed(r.tile, false);
+                    if(r.tile == m_lastDiscard) {
+                        SetGlow(r.tile, kLastDiscardGlow);
+                    }
+                }
+            }
+        }
+    }
+
+    void TableView::Update(float deltaTime) {
+        if(!m_focus.IsValid()) {
+            return;
+        }
+        m_focusTime += deltaTime;
+        const float wave = 0.5f - 0.5f * std::cos(6.2831853f * m_focusTime / kFocusPeriod);
+        SetGlow(m_focus, kFocusGlowLow + (kFocusGlowHigh - kFocusGlowLow) * wave);
+    }
+
     void TableView::LayoutRiver(int seat, float duration, float lastArc) {
         SeatView& s        = m_seats[seat];
         const int count    = static_cast<int>(s.river.size());
@@ -206,7 +290,12 @@ namespace Mahjong::View {
             }
             const bool side = s.river[i].riichi;
             SetShadow(s.river[i].tile, true);
-            Move(s.river[i].tile, m_layout.RiverPose(seat, i, sideways, side), duration, 0.0f, i == count - 1 ? lastArc : 0.0f);
+            Pose pose = m_layout.RiverPose(seat, i, sideways, side);
+            if(m_focus.IsValid() && s.river[i].tile == m_focus) {
+                pose.position += hlslpp::float3(0.0f, kFocusLift, 0.0f);
+                pose.scale *= kFocusScale;
+            }
+            Move(s.river[i].tile, pose, duration, 0.0f, i == count - 1 ? lastArc : 0.0f);
             sideways += side ? 1 : 0;
         }
     }
@@ -287,6 +376,7 @@ namespace Mahjong::View {
     }
 
     float TableView::Animate(const Event& e, const Round& round) {
+        ClearFocus();
         if(e.seat >= 0 && e.seat < kMaxPlayers) {
             m_hover[e.seat] = -1;
         }

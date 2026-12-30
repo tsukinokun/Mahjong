@@ -51,6 +51,14 @@ namespace Mahjong::View {
         void SetDimmed(const Tile& tile, bool dimmed);
         //! 牌をほのかに光らせる（ドラ表示・最後の打牌・和了牌）。glow が 0 なら消す
         void SetGlow(const Tile& tile, const hlslpp::float3& glow);
+        //! 鳴くか・ロンするかを選ぶ間、対象の牌を浮かせて明滅させ、ほかの河の牌を暗くする
+        void FocusCall(const Tile& tile);
+        //! FocusCall をやめて、元の見た目に戻す
+        void ClearFocus();
+        //! 河にある type と同じ種類の牌を灰色にする（-1 でやめる）。赤い5も同じ種類とみなす
+        void MarkSameType(int type);
+        //! 毎フレーム呼ぶ（明滅を進める）
+        void Update(float deltaTime);
 
     private:
         struct ViewMeld {
@@ -72,6 +80,9 @@ namespace Mahjong::View {
         void SetShadow(const Tile& tile, bool cast);
         //! 選んでいる手牌を少し持ち上げる
         static void Lift(Pose& pose, int seat);
+        //! 河の牌の明るさを、今の状態（選んでいる牌・同じ種類の印・最後の打牌）に合わせる
+        void PaintRivers();
+        void SetLight(const Tile& tile, const hlslpp::float4& baseColor, const hlslpp::float3& emissive);
         void LayoutHand(int seat, float duration, float delay = 0.0f);
         void LayoutRiver(int seat, float duration, float lastArc = 0.0f);
         void LayoutMelds(int seat, float duration);
@@ -88,5 +99,8 @@ namespace Mahjong::View {
         std::array<int, kMaxPlayers>                           m_hover{-1, -1, -1, -1};
         bool                                                   m_showAll = false;
         Tile                                                   m_lastDiscard{};
+        Tile                                                   m_focus{};    // 鳴くか選んでいる牌（無ければ無効な牌）
+        float                                                  m_focusTime = 0.0f;
+        int                                                    m_sameType  = -1;      // 灰色にしている種類
     };
 }    // namespace Mahjong::View
